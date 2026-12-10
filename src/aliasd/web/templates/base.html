@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aliasd{% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
+  <style>
+    :root { --pico-font-size: 95%; }
+    nav { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1.5rem; }
+    code.addr { cursor: pointer; }
+    td.actions { white-space: nowrap; text-align: right; }
+    td.actions button { padding: .2rem .6rem; margin: 0; font-size: .85rem; }
+    tr.disabled td:not(.actions) { opacity: .45; }
+    tr.new { animation: flash 1.5s; }
+    @keyframes flash { from { background: var(--pico-primary-focus); } }
+    .flash { padding: .6rem 1rem; border-radius: var(--pico-border-radius); }
+    .flash.error { background: #f8d7da; color: #58151c; }
+    .flash.ok { background: #d1e7dd; color: #0a3622; }
+    .muted { color: var(--pico-muted-color); font-size: .85rem; }
+    form.inline { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    form.inline > * { margin: 0; width: auto; }
+  </style>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+<nav class="container">
+  <ul><li><strong>aliasd</strong></li></ul>
+  <ul>
+    <li><a href="/">Aliase</a></li>
+    <li><a href="/mailboxes">Postfächer</a></li>
+    <li><a href="/api-keys">API-Keys</a></li>
+    <li><a href="/logs">Protokoll</a></li>
+    {% if user.is_admin %}<li><a href="/domains">Domains</a></li>{% endif %}
+    <li><a href="/logout" class="secondary">{{ user.email }} ↩</a></li>
+  </ul>
+</nav>
+<main class="container">
+  <div id="flash"></div>
+  {% block content %}{% endblock %}
+</main>
+<script>
+  document.addEventListener("click", e => {
+    const el = e.target.closest("code.addr");
+    if (el) { navigator.clipboard.writeText(el.textContent.trim()); el.title = "kopiert"; }
+  });
+  document.body.addEventListener("htmx:afterRequest", e => {
+    if (e.detail.successful && e.detail.elt.matches("form[data-reset]")) e.detail.elt.reset();
+  });
+</script>
+</body>
+</html>

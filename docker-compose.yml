@@ -1,0 +1,54 @@
+# aliasd next to a host Postfix (same pattern as a SimpleLogin install).
+# Postfix -> 127.0.0.1:20381 (handler) -> Postfix re-injection on the
+# Docker bridge (host.docker.internal:10025).
+#
+# Database: either the bundled `db` service, or point ALIASD_DATABASE_URL
+# at an existing PostgreSQL (e.g. the one SimpleLogin already uses) and
+# remove `db`. Postfix's pgsql maps must reach the same database.
+
+x-aliasd: &aliasd
+  build: .
+  image: aliasd:latest
+  restart: unless-stopped
+  env_file: .env
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - ./secrets/dkim.key:/run/secrets/dkim.key:ro
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aliasd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: aliasd
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"   # Postfix pgsql maps on the host connect here
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aliasd"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    <<: *aliasd
+    command: ["aliasd", "init-db"]
+    restart: "no"
+
+  web:
+    <<: *aliasd
+    command: ["aliasd", "serve-web", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"   # cloudflared -> http://localhost:8000
+
+  smtp:
+    <<: *aliasd
+    command: ["aliasd", "serve-smtp"]
+    ports:
+      - "127.0.0.1:20381:20381" # Postfix transport_maps target

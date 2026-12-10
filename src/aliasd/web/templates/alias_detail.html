@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %} · {{ a.email }}{% endblock %}
+{% block content %}
+<hgroup>
+  <h2><code class="addr">{{ a.email }}</code></h2>
+  <p>{{ "aktiv" if a.enabled else "deaktiviert" }} · angelegt {{ a.created_at.strftime("%d.%m.%Y") }}</p>
+</hgroup>
+
+<details>
+  <summary>Einstellungen</summary>
+  <form hx-post="/aliases/{{ a.id }}">
+    <label>Anzeigename beim Antworten
+      <input name="name" value="{{ a.name or '' }}" placeholder="z. B. T. Albrecht">
+    </label>
+    <label>Notiz <input name="note" value="{{ a.note or '' }}"></label>
+    <fieldset>
+      <legend>Weiterleiten an</legend>
+      {% for m in mailboxes %}
+      <label><input type="checkbox" name="mailbox" value="{{ m.id }}" {% if m in a.mailboxes %}checked{% endif %}>
+        {{ m.email }}{% if m.pgp_enabled %} 🔒{% endif %}</label>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Speichern</button>
+  </form>
+</details>
+
+<h3>Kontakte</h3>
+<p class="muted">Jeder Kontakt hat einen Reverse-Alias. Schreibst du an diese Adresse, geht die Mail als {{ a.email }} an den Kontakt.</p>
+<form class="inline" hx-post="/aliases/{{ a.id }}/contacts" hx-target="#contact-list" hx-swap="afterbegin" data-reset>
+  <input type="email" name="email" placeholder="neue@empfaenger.de" required style="flex:1">
+  <button type="submit">Reverse-Alias erzeugen</button>
+</form>
+<table class="striped">
+  <thead><tr><th>Kontakt</th><th>Reverse-Alias (hierhin schreiben)</th><th></th></tr></thead>
+  <tbody id="contact-list">
+    {% for c in contacts %}{% include "_contact_row.html" %}{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %} · Domains{% endblock %}
+{% block content %}
+<h2>Domains</h2>
+<p class="muted">Alias-Domains: dort werden Aliase angelegt. Reply-Domains: nur für Reverse-Aliase (z. B. die Reply-Domain
+  <code>{{ settings.reply_domain }}</code> und alte SimpleLogin-Domains). Postfix nimmt Mail für alle aktiven Domains an.</p>
+<form class="inline" hx-post="/domains">
+  <input name="domain" placeholder="alias.example.com" required style="flex:1">
+  <select name="kind"><option value="alias">Alias-Domain</option><option value="reply">nur Reverse-Aliase</option></select>
+  <button type="submit">Hinzufügen</button>
+</form>
+<table class="striped">
+  <thead><tr><th>Domain</th><th>Typ</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for d in domains %}
+    <tr class="{% if not d.active %}disabled{% endif %}">
+      <td>{{ d.domain }}</td>
+      <td>{{ "Alias" if d.is_alias_domain else "Reverse-Alias" }}{% if d.owner_id %} <span class="muted">(privat)</span>{% endif %}</td>
+      <td>{{ "aktiv" if d.active else "inaktiv" }}</td>
+      <td class="actions"><button class="outline" hx-post="/domains/{{ d.id }}/toggle">{{ "Deaktivieren" if d.active else "Aktivieren" }}</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<details>
+  <summary>DNS für eine neue Domain</summary>
+<pre>MX     @                    10 {{ settings.hostname }}.
+TXT    @                    "v=spf1 mx -all"
+TXT    {{ settings.dkim_selector }}._domainkey      "v=DKIM1; k=rsa; p=…"   (aliasd dkim-dns)
+TXT    _dmarc               "v=DMARC1; p=quarantine; adkim=r; aspf=r"</pre>
+</details>
+{% endblock %}

@@ -1,0 +1,292 @@
+"""HTMX web UI."""
+
+from email.message import EmailMessage
+from email.policy import SMTP
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..db import get_session
+from ..mail import dkim_util, pgp
+from ..mail.sender import send_mail
+from ..models import Alias, ApiKey, Contact, Domain, EmailLog, Mailbox, User
+from ..services import (
+    AliasError,
+    create_alias,
+    create_api_key,
+    delete_alias,
+    domain_of,
+    get_or_create_contact,
+    is_our_domain,
+    norm,
+    usable_domains,
+)
+from .auth import admin_user, check_csrf, csrf_token, current_user
+
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+router = APIRouter(dependencies=[Depends(check_csrf)])
+
+
+def page(request: Request, name: str, user: User, **ctx):
+    return templates.TemplateResponse(
+        request, name, {"user": user, "csrf": csrf_token(request), "settings": get_settings(), **ctx}
+    )
+
+
+def flash(msg: str, kind: str = "error") -> HTMLResponse:
+    """Render an error/info message into #flash without swapping the target."""
+    return HTMLResponse(
+        f'<p class="flash {kind}">{msg}</p>',
+        headers={"HX-Retarget": "#flash", "HX-Reswap": "innerHTML"},
+    )
+
+
+def hx_redirect(url: str) -> HTMLResponse:
+    return HTMLResponse("", headers={"HX-Redirect": url})
+
+
+def own(s: Session, model, obj_id: int, user: User):
+    obj = s.get(model, obj_id)
+    if obj is None:
+        raise HTTPException(404)
+    owner = obj.alias.user_id if isinstance(obj, Contact) else getattr(obj, "user_id", None)
+    if owner != user.id:
+        raise HTTPException(404)
+    return obj
+
+
+# --- aliases ------------------------------------------------------------------------
+
+@router.get("/", response_class=HTMLResponse)
+def aliases_page(request: Request, q: str = "", user: User = Depends(current_user), s: Session = Depends(get_session)):
+    stmt = select(Alias).where(Alias.user_id == user.id).order_by(Alias.created_at.desc())
+    if q:
+        stmt = stmt.where(Alias.email.ilike(f"%{q}%") | Alias.note.ilike(f"%{q}%"))
+    return page(request, "aliases.html", user, aliases=s.scalars(stmt).all(),
+                domains=usable_domains(s, user), q=q)
+
+
+@router.post("/aliases", response_class=HTMLResponse)
+def aliases_create(
+    request: Request,
+    domain: str = Form(...),
+    local_part: str = Form(""),
+    note: str = Form(""),
+    user: User = Depends(current_user),
+    s: Session = Depends(get_session),
+):
+    try:
+        a = create_alias(s, user, domain=domain, local_part=local_part or None, note=note or None)
+    except AliasError as e:
+        return flash(str(e))
+    return page(request, "_alias_row.html", user, a=a, new=True)
+
+
+@router.post("/aliases/{alias_id}/toggle", response_class=HTMLResponse)
+def alias_toggle(request: Request, alias_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    a = own(s, Alias, alias_id, user)
+    a.enabled = not a.enabled
+    return page(request, "_alias_row.html", user, a=a)
+
+
+@router.delete("/aliases/{alias_id}", response_class=HTMLResponse)
+def alias_delete(alias_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    delete_alias(s, own(s, Alias, alias_id, user))
+    return HTMLResponse("")
+
+
+@router.get("/aliases/{alias_id}", response_class=HTMLResponse)
+def alias_detail(request: Request, alias_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    a = own(s, Alias, alias_id, user)
+    contacts = sorted(a.contacts, key=lambda c: c.created_at, reverse=True)
+    return page(request, "alias_detail.html", user, a=a, contacts=contacts,
+                mailboxes=[m for m in user.mailboxes if m.verified])
+
+
+@router.post("/aliases/{alias_id}")
+async def alias_update(request: Request, alias_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    a = own(s, Alias, alias_id, user)
+    form = await request.form()
+    ids = {int(x) for x in form.getlist("mailbox")}
+    chosen = [m for m in user.mailboxes if m.id in ids and m.verified]
+    if not chosen:
+        return flash("Mindestens ein Postfach auswählen")
+    a.name = (form.get("name") or "").strip() or None
+    a.note = (form.get("note") or "").strip() or None
+    a.mailboxes = chosen
+    return flash("Gespeichert", "ok")
+
+
+@router.post("/aliases/{alias_id}/contacts", response_class=HTMLResponse)
+def contact_create(request: Request, alias_id: int, email: str = Form(...), user: User = Depends(current_user),
+                   s: Session = Depends(get_session)):
+    a = own(s, Alias, alias_id, user)
+    if "@" not in norm(email):
+        return flash("Ungültige Adresse")
+    c = get_or_create_contact(s, a, email)
+    return page(request, "_contact_row.html", user, c=c, new=True)
+
+
+@router.post("/contacts/{contact_id}/toggle", response_class=HTMLResponse)
+def contact_toggle(request: Request, contact_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    c = own(s, Contact, contact_id, user)
+    c.blocked = not c.blocked
+    return page(request, "_contact_row.html", user, c=c)
+
+
+# --- mailboxes ----------------------------------------------------------------------
+
+def _serializer():
+    return URLSafeTimedSerializer(get_settings().secret_key, salt="mailbox-verify")
+
+
+def send_verification(mb: Mailbox) -> None:
+    st = get_settings()
+    link = f"{st.base_url}/mailboxes/verify?token={_serializer().dumps(mb.id)}"
+    m = EmailMessage()
+    m["From"] = f"aliasd <noreply@{st.reply_domain}>"
+    m["To"] = mb.email
+    m["Subject"] = "Postfach für aliasd bestätigen"
+    m.set_content(f"Bitte bestätige dieses Postfach für deine Aliase:\n\n{link}\n\nDer Link ist 24 Stunden gültig.")
+    send_mail(f"noreply@{st.reply_domain}", mb.email, dkim_util.sign(m.as_bytes(policy=SMTP), st.reply_domain))
+
+
+@router.get("/mailboxes", response_class=HTMLResponse)
+def mailboxes_page(request: Request, user: User = Depends(current_user)):
+    return page(request, "mailboxes.html", user, mailboxes=user.mailboxes)
+
+
+@router.post("/mailboxes")
+def mailbox_add(email: str = Form(...), user: User = Depends(current_user), s: Session = Depends(get_session)):
+    email = norm(email)
+    if "@" not in email:
+        return flash("Ungültige Adresse")
+    if is_our_domain(s, domain_of(email)):
+        return flash("Ein Postfach darf nicht auf einer Alias-Domain liegen (Mail-Schleife)")
+    if any(m.email == email for m in user.mailboxes):
+        return flash("Postfach existiert bereits")
+    mb = Mailbox(user=user, email=email)
+    s.add(mb)
+    s.flush()
+    try:
+        send_verification(mb)
+    except Exception as e:
+        return flash(f"Postfach angelegt, Bestätigungsmail fehlgeschlagen: {e}")
+    return HTMLResponse("", headers={"HX-Refresh": "true"})
+
+
+@router.post("/mailboxes/{mailbox_id}/resend")
+def mailbox_resend(mailbox_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    mb = own(s, Mailbox, mailbox_id, user)
+    try:
+        send_verification(mb)
+    except Exception as e:
+        return flash(f"Versand fehlgeschlagen: {e}")
+    return flash("Bestätigungsmail erneut gesendet", "ok")
+
+
+@router.get("/mailboxes/verify")
+def mailbox_verify(token: str, s: Session = Depends(get_session)):
+    try:
+        mb_id = _serializer().loads(token, max_age=86400)
+    except BadSignature:
+        raise HTTPException(400, "Link ungültig oder abgelaufen")
+    mb = s.get(Mailbox, mb_id)
+    if mb:
+        mb.verified = True
+    return RedirectResponse("/mailboxes", status_code=303)
+
+
+@router.post("/mailboxes/{mailbox_id}/pgp")
+async def mailbox_pgp(request: Request, mailbox_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    mb = own(s, Mailbox, mailbox_id, user)
+    form = await request.form()
+    key = (form.get("pgp_public_key") or "").strip()
+    if key:
+        try:
+            mb.pgp_fingerprint = pgp.import_key(key)
+        except pgp.PGPError as e:
+            return flash(str(e))
+        mb.pgp_public_key = key
+    mb.pgp_enabled = bool(form.get("pgp_enabled")) and bool(mb.pgp_public_key)
+    state = f"aktiv ({mb.pgp_fingerprint})" if mb.pgp_enabled else "aus"
+    return flash(f"PGP für {mb.email}: {state}", "ok")
+
+
+@router.delete("/mailboxes/{mailbox_id}", response_class=HTMLResponse)
+def mailbox_delete(mailbox_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    mb = own(s, Mailbox, mailbox_id, user)
+    orphaned = [a.email for a in user.aliases if a.mailboxes == [mb]]
+    if orphaned:
+        return flash(f"Noch {len(orphaned)} Aliase hängen nur an diesem Postfach (z. B. {orphaned[0]})")
+    s.delete(mb)
+    return HTMLResponse("")
+
+
+# --- API keys -----------------------------------------------------------------------
+
+@router.get("/api-keys", response_class=HTMLResponse)
+def api_keys_page(request: Request, user: User = Depends(current_user)):
+    return page(request, "api_keys.html", user, keys=user.api_keys)
+
+
+@router.post("/api-keys", response_class=HTMLResponse)
+def api_key_create(request: Request, name: str = Form(...), user: User = Depends(current_user), s: Session = Depends(get_session)):
+    k, raw = create_api_key(s, user, name.strip() or "API-Key")
+    return page(request, "api_keys.html", user, keys=user.api_keys, new_key=raw)
+
+
+@router.delete("/api-keys/{key_id}", response_class=HTMLResponse)
+def api_key_delete(key_id: int, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    s.delete(own(s, ApiKey, key_id, user))
+    return HTMLResponse("")
+
+
+# --- logs ------------------------------------------------------------------------------
+
+@router.get("/logs", response_class=HTMLResponse)
+def logs_page(request: Request, user: User = Depends(current_user), s: Session = Depends(get_session)):
+    rows = s.execute(
+        select(EmailLog, Alias.email)
+        .join(Alias, EmailLog.alias_id == Alias.id)
+        .where(Alias.user_id == user.id)
+        .order_by(EmailLog.created_at.desc())
+        .limit(200)
+    ).all()
+    return page(request, "logs.html", user, rows=rows)
+
+
+# --- domains (admin) ------------------------------------------------------------------
+
+@router.get("/domains", response_class=HTMLResponse)
+def domains_page(request: Request, user: User = Depends(admin_user), s: Session = Depends(get_session)):
+    return page(request, "domains.html", user, domains=s.scalars(select(Domain).order_by(Domain.domain)).all())
+
+
+@router.post("/domains")
+def domain_add(
+    domain: str = Form(...),
+    kind: str = Form("alias"),
+    user: User = Depends(admin_user),
+    s: Session = Depends(get_session),
+):
+    domain = domain.strip().lower()
+    if not domain or is_our_domain(s, domain):
+        return flash("Domain leer oder schon vorhanden")
+    s.add(Domain(domain=domain, is_alias_domain=(kind == "alias")))
+    return hx_redirect("/domains")
+
+
+@router.post("/domains/{domain_id}/toggle")
+def domain_toggle(domain_id: int, user: User = Depends(admin_user), s: Session = Depends(get_session)):
+    d = s.get(Domain, domain_id)
+    if d is None:
+        raise HTTPException(404)
+    d.active = not d.active
+    return hx_redirect("/domains")

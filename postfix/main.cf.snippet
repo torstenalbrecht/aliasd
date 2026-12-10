@@ -1,0 +1,21 @@
+# --- aliasd ------------------------------------------------------------------
+# Merge into /etc/postfix/main.cf. Replaces the SimpleLogin pgsql lookups.
+
+# Accept mail for every active domain in aliasd's `domains` table
+relay_domains = pgsql:/etc/postfix/aliasd/relay-domains.cf
+# ...but only for addresses that exist (no backscatter for unknown aliases)
+relay_recipient_maps = pgsql:/etc/postfix/aliasd/relay-recipients.cf
+# Hand those domains to the aliasd handler
+transport_maps = pgsql:/etc/postfix/aliasd/transport-maps.cf
+
+# One recipient per delivery -> per-recipient 2xx/4xx/5xx from aliasd
+aliasd_destination_recipient_limit = 1
+aliasd_destination_concurrency_limit = 10
+
+# Docker bridge of the aliasd containers must be allowed to re-inject
+# (adjust to your network; SimpleLogin setups already have this)
+mynetworks = 127.0.0.0/8 [::1]/128 172.16.0.0/12
+
+# aliasd signs DKIM itself; no opendkim milter needed for alias domains.
+# Optional but recommended: SPF check on inbound mail
+# smtpd_recipient_restrictions = ..., check_policy_service unix:private/policyd-spf

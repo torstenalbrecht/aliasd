@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %} · API-Keys{% endblock %}
+{% block content %}
+<h2>API-Keys</h2>
+{% if new_key %}
+<article>
+  <p><strong>Neuer Key – wird nur jetzt angezeigt:</strong></p>
+  <p><code class="addr">{{ new_key }}</code></p>
+</article>
+{% endif %}
+<form class="inline" method="post" action="/api-keys">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" placeholder="z. B. Bitwarden" required style="flex:1">
+  <button type="submit">Key erzeugen</button>
+</form>
+<table class="striped">
+  <thead><tr><th>Name</th><th>Präfix</th><th>Zuletzt benutzt</th><th></th></tr></thead>
+  <tbody>
+  {% for k in keys %}
+    <tr id="key-{{ k.id }}">
+      <td>{{ k.name }}</td><td><code>{{ k.prefix }}…</code></td>
+      <td class="muted">{{ k.last_used_at.strftime("%d.%m.%Y %H:%M") if k.last_used_at else "nie" }}</td>
+      <td class="actions"><button class="outline contrast" hx-delete="/api-keys/{{ k.id }}" hx-target="#key-{{ k.id }}"
+          hx-swap="outerHTML" hx-confirm="Key {{ k.name }} widerrufen?">Widerrufen</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<details>
+  <summary>Bitwarden einrichten</summary>
+  <p><strong>Variante addy.io:</strong> Generator → Benutzername → Weitergeleiteter E-Mail-Alias → Dienst „addy.io“.
+     Server-URL: <code>{{ settings.base_url }}</code>, API-Schlüssel: dieser Key, Domain: eine deiner Alias-Domains.</p>
+  <p><strong>Variante SimpleLogin:</strong> Dienst „SimpleLogin“, selbst gehostete Server-URL <code>{{ settings.base_url }}</code>.</p>
+  <p class="muted">Bei Cloudflare Access muss der Pfad <code>/api/*</code> per Bypass-Policy freigegeben sein.</p>
+</details>
+{% endblock %}

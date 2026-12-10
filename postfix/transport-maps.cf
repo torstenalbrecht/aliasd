@@ -1,0 +1,7 @@
+# im Postfix-Chroot IP statt "localhost"; gebündelte DB aus docker-compose: inet:127.0.0.1:5433
+hosts = 127.0.0.1
+user = aliasd
+password = CHANGE_ME
+dbname = aliasd
+# Next hop = the aliasd SMTP handler (published on 127.0.0.1:20381 by docker compose)
+query = SELECT 'aliasd:[127.0.0.1]:20381' FROM domains WHERE domain = '%s' AND active = true LIMIT 1

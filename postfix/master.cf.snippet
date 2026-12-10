@@ -1,0 +1,22 @@
+# --- aliasd ------------------------------------------------------------------
+# Append to /etc/postfix/master.cf
+
+# Transport used by transport_maps (SMTP client to the aliasd handler)
+aliasd    unix  -       -       n       -       -       smtp
+  -o syslog_name=postfix/aliasd
+
+# Re-injection port: aliasd hands rewritten mail back to Postfix here.
+# Bind to the Docker bridge IP (e.g. 172.17.0.1) if aliasd runs in Docker,
+# or 127.0.0.1 if it runs on the host. Never expose this port publicly.
+172.17.0.1:10025 inet n  -       n       -       -       smtpd
+  -o syslog_name=postfix/aliasd-reinject
+  -o content_filter=
+  -o receive_override_options=no_unknown_recipient_checks,no_header_body_checks,no_address_mappings
+  -o smtpd_helo_restrictions=
+  -o smtpd_client_restrictions=
+  -o smtpd_sender_restrictions=
+  -o smtpd_relay_restrictions=permit_mynetworks,reject
+  -o smtpd_recipient_restrictions=permit_mynetworks,reject
+  -o mynetworks=127.0.0.0/8,172.16.0.0/12
+  -o smtpd_milters=
+  -o smtpd_tls_security_level=none

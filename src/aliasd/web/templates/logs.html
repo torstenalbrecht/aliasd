@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %} · Protokoll{% endblock %}
+{% block content %}
+<h2>Protokoll</h2>
+<table class="striped">
+  <thead><tr><th>Zeit</th><th>Alias</th><th>Art</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for log, alias_email in rows %}
+    <tr><td class="muted">{{ log.created_at.strftime("%d.%m. %H:%M") }}</td><td>{{ alias_email }}</td>
+        <td>{{ {"forward":"↘ weitergeleitet","reply":"↗ Antwort","blocked":"⛔ blockiert","refused":"🚫 abgelehnt","bounce":"↩ Bounce","error":"⚠ Fehler"}.get(log.kind, log.kind) }}</td>
+        <td class="muted">{{ log.detail or "" }}</td></tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Noch nichts passiert.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
