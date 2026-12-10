@@ -90,6 +90,36 @@ def cmd_import_sl(
     typer.echo("DRY RUN – nichts geschrieben. Mit --apply übernehmen." if dry_run else "Import abgeschlossen.")
 
 
+@app.command("postfix-config")
+def cmd_postfix_config(postfix_dir: Path = Path("/etc/postfix")):
+    """Write Postfix main.cf/master.cf settings + pgsql lookups (all-in-one image)."""
+    from .postfix_setup import apply
+
+    apply(postfix_dir)
+    typer.echo(f"postfix config written to {postfix_dir}")
+
+
+@app.command("wait-db")
+def cmd_wait_db(timeout: int = 60):
+    """Block until the database accepts connections."""
+    import time
+
+    from sqlalchemy import text
+
+    from .db import get_engine
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with get_engine().connect() as c:
+                c.execute(text("SELECT 1"))
+            return
+        except Exception as e:
+            if time.monotonic() > deadline:
+                raise typer.Exit(f"database not reachable: {e}")
+            time.sleep(2)
+
+
 @app.command("serve-smtp")
 def cmd_serve_smtp():
     """Run the mail handler (Postfix transport target)."""

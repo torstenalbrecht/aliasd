@@ -1,0 +1,40 @@
+# All-in-one: Postfix + aliasd in one container, PostgreSQL next to it.
+#   docker compose -f docker-compose.allinone.yml up -d --build
+#
+# Port 25 must be free on the IP you publish it on: stop the host Postfix
+# (or bind to a dedicated IP, e.g. "203.0.113.10:25:25" next to Stalwart).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aliasd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: aliasd
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aliasd"]
+      interval: 5s
+      retries: 10
+
+  aliasd:
+    build:
+      context: .
+      dockerfile: docker/allinone/Dockerfile
+    image: aliasd-mta:latest
+    restart: unless-stopped
+    hostname: ${ALIASD_HOSTNAME:?set ALIASD_HOSTNAME}
+    env_file: .env
+    environment:
+      ALIASD_DATABASE_URL: postgresql+psycopg://aliasd:${POSTGRES_PASSWORD}@db:5432/aliasd
+    ports:
+      - "${MX_BIND_IP:-0.0.0.0}:25:25"
+      - "127.0.0.1:8000:8000"     # cloudflared -> http://localhost:8000
+    volumes:
+      - ./data/aliasd:/data        # dkim.key, tls/fullchain.pem + tls/privkey.pem
+      - ./data/spool:/var/spool/postfix
+    depends_on:
+      db:
+        condition: service_healthy
