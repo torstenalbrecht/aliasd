@@ -4,7 +4,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..config import get_settings
-from . import api, ui
+from . import accounts, api, clientconfig, ui
 from .auth import LoginRequired, email_from_claims, oauth, setup_oidc
 
 
@@ -59,6 +59,8 @@ def create_app() -> FastAPI:
     def healthz():
         return {"ok": True}
 
+    app.include_router(clientconfig.router)
     app.include_router(api.router)
+    app.include_router(accounts.router)
     app.include_router(ui.router)
     return app

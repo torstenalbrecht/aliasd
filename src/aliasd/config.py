@@ -59,6 +59,45 @@ class Settings(BaseSettings):
 
     dev_user_email: str = "dev@example.com"
 
+    # --- hosted mail (all-in-one image) ------------------------------------------
+    data_dir: str = "/data"
+    # Extra hostnames clients use (cert SANs), comma separated, e.g. "mail.example.com"
+    mail_hostnames: str = ""
+    public_ipv4: str = ""  # for the MX host A record
+    public_ipv6: str = ""
+    redis_host: str = "redis"
+    redis_port: int = 6379
+    spam_reject_score: float = 15
+    spam_header_score: float = 6
+    spam_greylist_score: float = 4
+
+    # --- Cloudflare -------------------------------------------------------------
+    cf_api_token: str = ""  # Zone:Read, DNS:Edit (+ Account: Cloudflare Tunnel:Edit)
+    cf_account_id: str = ""
+    cf_tunnel_id: str = ""  # remotely managed tunnel; enables autoconfig/mta-sts hostnames
+    cf_tunnel_service: str = "http://localhost:8000"
+    dns_reconcile_interval: int = 900
+    dmarc_policy: str = "quarantine"
+    dmarc_rua: str = ""
+    mta_sts_mode: Literal["none", "testing", "enforce"] = "testing"
+
+    # --- ACME (Let's Encrypt via Cloudflare DNS-01) --------------------------------
+    acme_email: str = ""
+    acme_staging: bool = False
+
+    @property
+    def mail_hostname_list(self) -> list[str]:
+        extra = [h.strip().lower() for h in self.mail_hostnames.split(",") if h.strip()]
+        return [self.hostname.lower(), *[h for h in extra if h != self.hostname.lower()]]
+
+    @property
+    def tls_cert(self) -> str:
+        return f"{self.data_dir}/tls/fullchain.pem"
+
+    @property
+    def tls_key(self) -> str:
+        return f"{self.data_dir}/tls/privkey.pem"
+
     @property
     def allowed_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.allowed_emails.split(",") if e.strip()}

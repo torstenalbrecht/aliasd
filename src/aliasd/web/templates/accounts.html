@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %} · Konten{% endblock %}
+{% block content %}
+<h2>Konten</h2>
+<p class="muted">Echte Postfächer auf diesem Server (IMAP {{ settings.mail_hostname_list[-1] }}:993, SMTP :465/:587).
+  Anmeldung in Mailprogrammen nur mit App-Passwörtern.</p>
+
+{% if user.is_admin %}
+<article>
+  <form class="inline" hx-post="/accounts">
+    <input name="local" placeholder="name" required pattern="[a-z0-9._\-]+" style="flex:1">
+    <span>@</span>
+    <select name="domain">{% for d in domains %}<option>{{ d.domain }}</option>{% endfor %}</select>
+    <input name="name" placeholder="Anzeigename" style="flex:1">
+    <input name="owner" type="email" placeholder="Besitzer (Login, leer = du)" style="flex:1">
+    <input name="quota_mb" type="number" value="10240" min="1" style="width:7rem" title="Quota in MB">
+    <button type="submit">Konto anlegen</button>
+  </form>
+  {% if not domains %}<p class="muted">Erst unter „Domains“ eine Postfach-Domain anlegen.</p>{% endif %}
+</article>
+{% endif %}
+
+<table class="striped">
+  <thead><tr><th>Adresse</th><th>Name</th>{% if user.is_admin %}<th>Besitzer</th>{% endif %}<th>Quota</th><th>App-Passwörter</th><th></th></tr></thead>
+  <tbody>
+  {% for a in accounts %}
+    <tr class="{% if not a.enabled %}disabled{% endif %}">
+      <td><code class="addr">{{ a.email }}</code>{% for x in a.addresses %}<br><span class="muted">+ {{ x.email }}</span>{% endfor %}</td>
+      <td>{{ a.name or "" }}</td>
+      {% if user.is_admin %}<td class="muted">{{ a.user.email }}</td>{% endif %}
+      <td>{{ (a.quota_mb / 1024)|round(1) }} GB</td>
+      <td>{{ a.app_passwords|length }}</td>
+      <td class="actions"><a href="/accounts/{{ a.id }}" role="button" class="outline secondary">Öffnen</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">Noch keine Konten.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

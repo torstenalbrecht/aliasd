@@ -1,0 +1,13 @@
+<article id="dns-{{ d.id }}">
+  <header><strong>{{ d.domain }}</strong> – {{ "angewendet" if applied else "Plan (noch nichts geändert)" }}</header>
+  <table>
+  {% for a in r.actions %}
+    <tr><td>{{ {"ok":"✓","create":"＋ neu","update":"✎ ändern","delete":"✕ löschen"}.get(a.action, a.action) }}</td>
+        <td>{{ a.type }}</td><td><code>{{ a.name }}</code></td><td class="muted" style="word-break:break-all">{{ a.detail[:140] }}</td></tr>
+  {% endfor %}
+  </table>
+  {% for e in r.errors %}<p class="flash error">{{ e }}</p>{% endfor %}
+  {% if not applied %}
+  <button hx-post="/domains/{{ d.id }}/dns" hx-vals='{"apply": "true"}' hx-target="#dns-{{ d.id }}" hx-swap="outerHTML">Jetzt anwenden</button>
+  {% endif %}
+</article>

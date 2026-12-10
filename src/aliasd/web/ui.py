@@ -23,6 +23,7 @@ from ..services import (
     delete_alias,
     domain_of,
     get_or_create_contact,
+    is_local_account,
     is_our_domain,
     norm,
     usable_domains,
@@ -30,6 +31,7 @@ from ..services import (
 from .auth import admin_user, check_csrf, csrf_token, current_user
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.filters["fromjson"] = lambda v: __import__("json").loads(v) if v else None
 router = APIRouter(dependencies=[Depends(check_csrf)])
 
 
@@ -167,8 +169,8 @@ def mailbox_add(email: str = Form(...), user: User = Depends(current_user), s: S
     email = norm(email)
     if "@" not in email:
         return flash("Ungültige Adresse")
-    if is_our_domain(s, domain_of(email)):
-        return flash("Ein Postfach darf nicht auf einer Alias-Domain liegen (Mail-Schleife)")
+    if is_our_domain(s, domain_of(email)) and not is_local_account(s, email):
+        return flash("Auf eigenen Domains sind nur hier gehostete Konten als Postfach erlaubt (sonst Mail-Schleife)")
     if any(m.email == email for m in user.mailboxes):
         return flash("Postfach existiert bereits")
     mb = Mailbox(user=user, email=email)
@@ -279,7 +281,8 @@ def domain_add(
     domain = domain.strip().lower()
     if not domain or is_our_domain(s, domain):
         return flash("Domain leer oder schon vorhanden")
-    s.add(Domain(domain=domain, is_alias_domain=(kind == "alias")))
+    s.add(Domain(domain=domain, is_alias_domain=kind in ("alias", "mail+alias"),
+                 is_mail_domain=kind in ("mail", "mail+alias")))
     return hx_redirect("/domains")
 
 

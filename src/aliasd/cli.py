@@ -12,7 +12,7 @@ from .db import init_db, session_scope
 from .models import Domain, Mailbox, User
 from .services import create_api_key, norm
 
-app = typer.Typer(no_args_is_help=True, help="Self-hosted e-mail alias service for Postfix")
+app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, help="Self-hosted e-mail alias service for Postfix")
 
 
 @app.command("init-db")
@@ -23,10 +23,84 @@ def cmd_init_db():
 
 
 @app.command("add-domain")
-def cmd_add_domain(domain: str, reply_only: bool = typer.Option(False, help="Only for reverse aliases")):
+def cmd_add_domain(
+    domain: str,
+    reply_only: bool = typer.Option(False, help="Only for reverse aliases"),
+    mail: bool = typer.Option(False, "--mail", help="Hosts accounts (IMAP mailboxes)"),
+    no_aliases: bool = typer.Option(False, help="Do not allow aliases on this domain"),
+    dns: bool = typer.Option(True, "--dns/--no-dns", help="Manage DNS records in Cloudflare"),
+):
     with session_scope() as s:
-        s.add(Domain(domain=domain.lower(), is_alias_domain=not reply_only))
+        s.add(Domain(domain=domain.lower(), is_alias_domain=not (reply_only or no_aliases),
+                     is_mail_domain=mail, dns_managed=dns))
     typer.echo(f"added {domain}")
+
+
+@app.command("add-account")
+def cmd_add_account(email: str, owner: str = typer.Option(..., help="web login (user e-mail)"),
+                    name: str = "", quota_mb: int = 10240):
+    """Create a hosted mailbox account."""
+    from .services import create_account
+
+    local, domain = norm(email).split("@", 1)
+    with session_scope() as s:
+        u = s.scalar(select(User).where(User.email == norm(owner)))
+        if not u:
+            raise typer.BadParameter("unknown owner")
+        create_account(s, u, local, domain, name=name or None, quota_mb=quota_mb)
+    typer.echo(f"added {email}")
+
+
+@app.command("app-password")
+def cmd_app_password(email: str, name: str = "cli"):
+    """Create an IMAP/SMTP app password (printed once)."""
+    from .models import Account
+    from .services import create_app_password
+
+    with session_scope() as s:
+        acc = s.scalar(select(Account).where(Account.email == norm(email)))
+        if not acc:
+            raise typer.BadParameter("unknown account")
+        _, raw = create_app_password(s, acc, name)
+    typer.echo(raw)
+
+
+@app.command("dns")
+def cmd_dns(apply: bool = typer.Option(False, "--apply", help="Write changes (default: show plan)")):
+    """Reconcile Cloudflare DNS for all managed domains."""
+    from .dns import reconcile_all
+
+    with session_scope() as s:
+        results = reconcile_all(s, dry_run=not apply)
+        if not results:
+            typer.echo("ALIASD_CF_API_TOKEN fehlt")
+        for r in results:
+            typer.echo(f"== {r.domain}")
+            for a in r.actions:
+                typer.echo(f"  {a['action']:7} {a['type']:6} {a['name']}  {a['detail'][:100]}")
+            for e in r.errors:
+                typer.echo(f"  FEHLER {e}")
+        if not apply:
+            s.rollback()
+            typer.echo("(Plan – mit --apply anwenden)")
+
+
+@app.command("cert")
+def cmd_cert(quiet: bool = False):
+    """Obtain/renew the TLS certificate via Let's Encrypt + Cloudflare DNS-01."""
+    from .certs import ensure_certificate
+
+    msg = ensure_certificate()
+    if not quiet:
+        typer.echo(msg)
+
+
+@app.command("worker")
+def cmd_worker():
+    """Background jobs: DNS reconcile + certificate renewal."""
+    from .worker import run
+
+    run()
 
 
 @app.command("add-user")
@@ -90,13 +164,17 @@ def cmd_import_sl(
     typer.echo("DRY RUN – nichts geschrieben. Mit --apply übernehmen." if dry_run else "Import abgeschlossen.")
 
 
-@app.command("postfix-config")
-def cmd_postfix_config(postfix_dir: Path = Path("/etc/postfix")):
-    """Write Postfix main.cf/master.cf settings + pgsql lookups (all-in-one image)."""
-    from .postfix_setup import apply
+@app.command("mail-config")
+def cmd_mail_config(
+    postfix_dir: Path = Path("/etc/postfix"),
+    dovecot_dir: Path = Path("/etc/dovecot"),
+    rspamd_dir: Path = Path("/etc/rspamd"),
+):
+    """Write Postfix, Dovecot and rspamd configuration (all-in-one image)."""
+    from .mailstack import apply_all
 
-    apply(postfix_dir)
-    typer.echo(f"postfix config written to {postfix_dir}")
+    apply_all(postfix_dir, dovecot_dir, rspamd_dir)
+    typer.echo("mail stack configured")
 
 
 @app.command("wait-db")
@@ -118,6 +196,60 @@ def cmd_wait_db(timeout: int = 60):
             if time.monotonic() > deadline:
                 raise typer.Exit(f"database not reachable: {e}")
             time.sleep(2)
+
+
+@app.command("import-stalwart")
+def cmd_import_stalwart(
+    url: str = typer.Option(..., help="Stalwart admin URL, e.g. https://mail.example.com"),
+    admin_user: str = typer.Option("admin"),
+    admin_password: str = typer.Option(..., prompt=True, hide_input=True),
+    owner: str = typer.Option(..., help="web login that will own the accounts"),
+    dry_run: bool = typer.Option(True, "--dry-run/--apply"),
+):
+    """Create accounts + domains from Stalwart (domains with DNS automation OFF)."""
+    from .importer.stalwart import StalwartAPI, import_accounts
+
+    stats = import_accounts(StalwartAPI(url, admin_user, admin_password), owner, dry_run=dry_run)
+    for k, v in stats.items():
+        typer.echo(f"{k:>18}: {v}")
+    typer.echo("DRY RUN – nichts geschrieben. Mit --apply übernehmen." if dry_run else "Import abgeschlossen.")
+
+
+@app.command("migrate-mail")
+def cmd_migrate_mail(
+    host: str = typer.Option(..., help="source IMAP server (Stalwart)"),
+    account: str = typer.Option(None, help="single local account"),
+    source_user: str = typer.Option(None, help="login on the source (default: same address)"),
+    source_password: str = typer.Option(None, help="password on the source"),
+    csv: Path = typer.Option(None, help="file with lines: account,source_password[,source_user]"),
+    master_user: str = typer.Option(None, help="source master user (then source_password = master secret)"),
+    port: int = 993,
+    no_verify: bool = typer.Option(False, help="don't verify the source TLS certificate"),
+):
+    """Copy all mail from the old server into local accounts (repeatable)."""
+    from .importer.stalwart import migrate_mail
+
+    jobs = []
+    if csv:
+        for line in csv.read_text().splitlines():
+            if line.strip() and not line.startswith("#"):
+                parts = [p.strip() for p in line.split(",")]
+                jobs.append((parts[0], parts[2] if len(parts) > 2 and parts[2] else parts[0], parts[1]))
+    elif account:
+        if not source_password:
+            source_password = typer.prompt("Passwort auf dem Quellserver", hide_input=True)
+        jobs.append((account, source_user or account, source_password))
+    else:
+        raise typer.BadParameter("--account oder --csv angeben")
+    failed = 0
+    for acc, user, pw in jobs:
+        try:
+            msg = migrate_mail(norm(acc), host, user, pw, port=port, master_user=master_user, ssl_verify=not no_verify)
+            typer.echo(f"{acc}: {msg}")
+        except RuntimeError as e:
+            failed += 1
+            typer.echo(f"{acc}: FEHLER {e}", err=True)
+    raise typer.Exit(1 if failed else 0)
 
 
 @app.command("serve-smtp")

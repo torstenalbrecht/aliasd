@@ -1,8 +1,8 @@
-# All-in-one: Postfix + aliasd in one container, PostgreSQL next to it.
+# All-in-one mail server: aliasd (Postfix, Dovecot, rspamd, web) + PostgreSQL + Redis
 #   docker compose -f docker-compose.allinone.yml up -d --build
 #
-# Port 25 must be free on the IP you publish it on: stop the host Postfix
-# (or bind to a dedicated IP, e.g. "203.0.113.10:25:25" next to Stalwart).
+# Mail ports must be free on the published IP (stop host Postfix/Stalwart or
+# set MX_BIND_IP to a dedicated address). Web UI: cloudflared -> localhost:8000.
 
 services:
   db:
@@ -19,6 +19,13 @@ services:
       interval: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "300", "1", "--appendonly", "no"]
+    volumes:
+      - ./data/redis:/data
+
   aliasd:
     build:
       context: .
@@ -29,12 +36,18 @@ services:
     env_file: .env
     environment:
       ALIASD_DATABASE_URL: postgresql+psycopg://aliasd:${POSTGRES_PASSWORD}@db:5432/aliasd
+      ALIASD_REDIS_HOST: redis
     ports:
       - "${MX_BIND_IP:-0.0.0.0}:25:25"
-      - "127.0.0.1:8000:8000"     # cloudflared -> http://localhost:8000
+      - "${MX_BIND_IP:-0.0.0.0}:465:465"
+      - "${MX_BIND_IP:-0.0.0.0}:587:587"
+      - "${MX_BIND_IP:-0.0.0.0}:993:993"
+      - "127.0.0.1:8000:8000"
     volumes:
-      - ./data/aliasd:/data        # dkim.key, tls/fullchain.pem + tls/privkey.pem
+      - ./data/aliasd:/data          # mailboxes (vmail/), dkim.key, tls/, letsencrypt/
       - ./data/spool:/var/spool/postfix
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started

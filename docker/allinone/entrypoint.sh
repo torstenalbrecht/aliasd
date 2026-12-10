@@ -13,7 +13,8 @@ if [ ! -s "$ALIASD_DKIM_PRIVATE_KEY_PATH" ]; then
 fi
 chown aliasd "$ALIASD_DKIM_PRIVATE_KEY_PATH" && chmod 400 "$ALIASD_DKIM_PRIVATE_KEY_PATH"
 
-# STARTTLS certificate: self-signed fallback (fine for MX-to-MX opportunistic TLS)
+# TLS certificate: Let's Encrypt via Cloudflare DNS-01 if configured,
+# self-signed fallback until then (the worker swaps it in and reloads)
 CERT=${POSTFIX_TLS_CERT:-$DATA/tls/fullchain.pem}
 KEY=${POSTFIX_TLS_KEY:-$DATA/tls/privkey.pem}
 if [ ! -s "$CERT" ] || [ ! -s "$KEY" ]; then
@@ -27,7 +28,11 @@ case "${1:-run}" in
   run)
     aliasd wait-db
     aliasd init-db
-    aliasd postfix-config
+    if [ -n "${ALIASD_CF_API_TOKEN:-}" ] && [ -n "${ALIASD_ACME_EMAIL:-}" ]; then
+      aliasd cert --quiet || echo "aliasd: ACME failed, keeping current certificate (worker retries)"
+    fi
+    aliasd mail-config
+    mkdir -p /run/dovecot /var/lib/rspamd && chown _rspamd:_rspamd /var/lib/rspamd
     # fresh spool volume: create queue directories with correct ownership
     postfix set-permissions >/dev/null 2>&1 || true
     postfix check

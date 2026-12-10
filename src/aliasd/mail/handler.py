@@ -63,6 +63,10 @@ class AliasHandler:
                 if contact:
                     return self._reply(s, contact, mail_from, raw)
                 alias = s.scalar(select(Alias).where(Alias.email == rcpt))
+                if alias is None and "+" in rcpt.split("@")[0]:
+                    # plus addressing (recipient_delimiter=+): shop+news@ -> shop@
+                    local, domain = rcpt.split("@", 1)
+                    alias = s.scalar(select(Alias).where(Alias.email == f"{local.split('+')[0]}@{domain}"))
                 if alias:
                     return self._forward(s, alias, mail_from, raw)
                 if s.scalar(select(DeletedAlias.id).where(DeletedAlias.email == rcpt)):
@@ -139,7 +143,8 @@ class AliasHandler:
             return REFUSED
 
         if st.reply_require_dkim:
-            doms = dkim_util.verified_domains(raw, self.dnsfunc)
+            dnsfunc = dkim_util.local_first_dnsfunc(lambda d: is_our_domain(s, d), self.dnsfunc)
+            doms = dkim_util.verified_domains(raw, dnsfunc)
             if not any(dkim_util.aligned(d, domain_of(from_addr)) for d in doms):
                 s.add(EmailLog(alias_id=alias.id, contact_id=contact.id, kind="refused",
                                detail=f"no aligned DKIM signature for {from_addr} (got {sorted(doms)})"))

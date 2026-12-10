@@ -1,6 +1,7 @@
 # aliasd
 
-Selbst gehosteter E-Mail-Alias-Dienst für Postfix – schlanker Ersatz für SimpleLogin.
+Selbst gehosteter E-Mail-Alias-Dienst für Postfix – Ersatz für SimpleLogin und,
+als All-in-one-Image, auch für Stalwart (Postfächer, IMAP, Spamfilter, DNS + Zertifikate über Cloudflare).
 
 - **Weiterleiten + Antworten** über Reverse-Aliase (Postfach bleibt verborgen)
 - **PGP/MIME**-Verschlüsselung pro Postfach
@@ -9,8 +10,12 @@ Selbst gehosteter E-Mail-Alias-Dienst für Postfix – schlanker Ersatz für Sim
 - **Login** über Cloudflare Access (z. B. mit Entra ID als IdP) oder direkt per OIDC/Entra ID
 - **Import aus SimpleLogin** inkl. bestehender Reverse-Aliase und API-Keys
 - DKIM-Signatur, DKIM-Prüfung gegen gefälschte Antworten, kein Backscatter
+- **Mailserver** (All-in-one): Konten mit IMAP/Submission, App-Passwörter, Quota, rspamd,
+  Junk per Sieve, Autoconfig/Autodiscover/Apple-Profil, MTA-STS
+- **Cloudflare**: DNS vollautomatisch (MX, SPF, DKIM, DMARC, SRV, Tunnel-Hostnamen),
+  Let's Encrypt per DNS-01 · **Import aus Stalwart** inkl. Mails
 
-Konzept: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Umstieg: [docs/MIGRATION.md](docs/MIGRATION.md)
+Konzept: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Umstieg SimpleLogin: [docs/MIGRATION.md](docs/MIGRATION.md) · Mailserver/Stalwart/Cloudflare: [docs/MAILSERVER.md](docs/MAILSERVER.md)
 
 ## Schnellstart
 
@@ -33,25 +38,27 @@ Postfix: `postfix/main.cf.snippet`, `postfix/master.cf.snippet` und die drei
 DNS je Alias-Domain: MX auf den Server, `v=spf1 mx -all`, DKIM-TXT
 (`aliasd dkim-dns`), DMARC.
 
-## All-in-one-Image (Postfix im Container)
+## All-in-one-Image (kompletter Mailserver)
 
-Ein Container mit Postfix (MX, Port 25), aliasd-Handler und Web-UI, daneben PostgreSQL:
+Ein Container mit Postfix, Dovecot, rspamd, aliasd-Handler, Web-UI und Worker, daneben PostgreSQL
+und Redis (Details: [docs/MAILSERVER.md](docs/MAILSERVER.md)):
 
 ```bash
 cp .env.example .env && $EDITOR .env      # ALIASD_HOSTNAME, POSTGRES_PASSWORD, Login …
 docker compose -f docker-compose.allinone.yml up -d --build
 docker compose -f docker-compose.allinone.yml logs aliasd | grep -A1 "DKIM DNS"   # TXT-Record
-docker compose -f docker-compose.allinone.yml exec aliasd aliasd add-domain alias.example.com
+docker compose -f docker-compose.allinone.yml exec aliasd aliasd add-domain example.com --mail
+docker compose -f docker-compose.allinone.yml exec aliasd aliasd dns            # Plan
 ```
 
-Beim Start passiert automatisch: warten auf die DB, Tabellen anlegen, Postfix-Konfiguration
-aus `.env` erzeugen (`aliasd postfix-config`), DKIM-Key und – falls kein Zertifikat in
-`data/aliasd/tls/` liegt – ein selbstsigniertes STARTTLS-Zertifikat erzeugen.
-Postfix, Handler und Web laufen unter supervisord, alle Logs gehen nach `docker logs`.
+Beim Start passiert automatisch: warten auf die DB, Tabellen anlegen, Let's-Encrypt-Zertifikat
+holen (wenn Cloudflare-Token + ACME-Mail gesetzt sind, sonst selbstsigniert), Postfix/Dovecot/rspamd
+aus `.env` konfigurieren (`aliasd mail-config`), DKIM-Key erzeugen. Alle Prozesse laufen unter
+supervisord, alle Logs gehen nach `docker logs`.
 
-Volumes: `data/aliasd` (DKIM-Key, TLS), `data/spool` (Postfix-Queue – überlebt Neustarts),
-`data/postgres`. Port 25 muss auf der veröffentlichten IP frei sein (Host-Postfix stoppen
-oder `MX_BIND_IP` auf eine eigene IP setzen). Port 25 geht **nicht** über Cloudflare Tunnel –
+Volumes: `data/aliasd` (**Postfächer**, DKIM-Key, TLS, Let's Encrypt), `data/spool` (Postfix-Queue),
+`data/postgres`, `data/redis`. Die Mail-Ports müssen auf der veröffentlichten IP frei sein (Host-Postfix/Stalwart
+stoppen oder `MX_BIND_IP` auf eine eigene IP setzen). Port 25 geht **nicht** über Cloudflare Tunnel –
 der MX braucht eine öffentliche IP. Ist ausgehend Port 25 gesperrt: `POSTFIX_RELAYHOST`.
 
 SimpleLogin-Import im Container:
@@ -64,7 +71,9 @@ SimpleLogin-Import im Container:
 aliasd init-db | add-domain | add-user | add-mailbox | api-key
 aliasd dkim-dns [--generate]
 aliasd import-simplelogin --dsn … --alias-domain … [--apply]
-aliasd postfix-config | wait-db
+aliasd add-account | app-password | dns [--apply] | cert | worker
+aliasd import-stalwart | migrate-mail
+aliasd mail-config | wait-db
 aliasd serve-web | serve-smtp
 ```
 
@@ -84,6 +93,8 @@ pip install -e '.[dev]'
 pytest                                   # SQLite
 ALIASD_DATABASE_URL=postgresql+psycopg://… pytest   # gegen PostgreSQL
 ```
+
+Mailserver-Gesamttest gegen einen laufenden Stack: `python tests/e2e_mailstack.py <konto> <app-passwort>`.
 
 Die Tests decken Forward/Reply-Umschreiben, Spoofing-Abwehr, PGP, DKIM,
 Bounces/Loops, API (Bitwarden-Flows, CORS), UI inkl. CSRF, Cloudflare-Access-JWT

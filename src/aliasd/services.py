@@ -12,7 +12,18 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .models import Alias, ApiKey, Contact, DeletedAlias, Domain, Mailbox, User
+from .models import (
+    Account,
+    AccountAddress,
+    Alias,
+    ApiKey,
+    AppPassword,
+    Contact,
+    DeletedAlias,
+    Domain,
+    Mailbox,
+    User,
+)
 
 
 class AliasError(ValueError):
@@ -70,6 +81,8 @@ def is_our_domain(s: Session, domain: str) -> bool:
 def address_taken(s: Session, email: str) -> bool:
     return bool(
         s.scalar(select(Alias.id).where(Alias.email == email))
+        or s.scalar(select(Account.id).where(Account.email == email))
+        or s.scalar(select(AccountAddress.id).where(AccountAddress.email == email))
         or s.scalar(select(DeletedAlias.id).where(DeletedAlias.email == email))
         or s.scalar(select(Contact.id).where(Contact.reply_email == email))
     )
@@ -196,3 +209,66 @@ def get_or_provision_user(s: Session, email: str, name: str | None = None) -> Us
     if u is not None and email in st.admin_email_set:
         u.is_admin = True
     return u
+
+
+# --- hosted accounts ---------------------------------------------------------------
+
+LOCAL_PART_CHARS = set(string.ascii_lowercase + string.digits + "._-")
+
+
+def _check_local_part(local: str) -> str:
+    local = local.strip().lower()
+    st = get_settings()
+    if not local or set(local) - LOCAL_PART_CHARS or local.startswith((st.reverse_alias_prefix, st.bounce_prefix)):
+        raise AliasError("Ungültiger Name")
+    return local
+
+
+def mail_domain(s: Session, domain: str) -> Domain:
+    d = s.scalar(select(Domain).where(Domain.domain == domain.lower(), Domain.is_mail_domain, Domain.active))
+    if d is None:
+        raise AliasError(f"{domain} ist keine Postfach-Domain")
+    return d
+
+
+def create_account(s: Session, user: User, local: str, domain: str, *, name: str | None = None,
+                   quota_mb: int = 10240) -> Account:
+    d = mail_domain(s, domain)
+    email = f"{_check_local_part(local)}@{d.domain}"
+    if address_taken(s, email):
+        raise AliasError(f"{email} ist bereits vergeben")
+    acc = Account(user=user, email=email, name=name, quota_mb=quota_mb)
+    s.add(acc)
+    # the account is automatically a verified forwarding target for aliases
+    if not s.scalar(select(Mailbox).where(Mailbox.user_id == user.id, Mailbox.email == email)):
+        s.add(Mailbox(user=user, email=email, verified=True))
+    s.flush()
+    return acc
+
+
+def add_account_address(s: Session, acc: Account, email: str) -> AccountAddress:
+    email = norm(email)
+    if "@" not in email:
+        raise AliasError("Ungültige Adresse")
+    local, domain = email.split("@", 1)
+    mail_domain(s, domain)
+    email = f"{_check_local_part(local)}@{domain}"
+    if address_taken(s, email):
+        raise AliasError(f"{email} ist bereits vergeben")
+    a = AccountAddress(account=acc, email=email)
+    s.add(a)
+    s.flush()
+    return a
+
+
+def is_local_account(s: Session, email: str) -> bool:
+    return s.scalar(select(Account.id).where(Account.email == norm(email))) is not None
+
+
+def create_app_password(s: Session, acc: Account, name: str) -> tuple[AppPassword, str]:
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    raw = "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(5))
+    p = AppPassword(account=acc, name=name, hash=_hash(raw))
+    s.add(p)
+    s.flush()
+    return p, raw

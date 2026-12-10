@@ -47,6 +47,7 @@ class User(Base):
     mailboxes: Mapped[list["Mailbox"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     aliases: Mapped[list["Alias"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     api_keys: Mapped[list["ApiKey"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    accounts: Mapped[list["Account"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class Domain(Base):
@@ -63,8 +64,58 @@ class Domain(Base):
     domain: Mapped[str] = mapped_column(String(253), unique=True)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     is_alias_domain: Mapped[bool] = mapped_column(Boolean, default=True)
+    # hosts real accounts (IMAP mailboxes) - may be combined with aliases
+    is_mail_domain: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Cloudflare DNS automation
+    dns_managed: Mapped[bool] = mapped_column(Boolean, default=True)
+    spf_extra: Mapped[str | None] = mapped_column(String(500))  # e.g. "include:_spf.google.com"
+    dns_status: Mapped[str | None] = mapped_column(Text)  # JSON: last reconcile result
+    dns_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Account(Base):
+    """A real mailbox hosted here (Dovecot), used via IMAP + SMTP submission."""
+
+    __tablename__ = "accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    name: Mapped[str | None] = mapped_column(String(200))
+    quota_mb: Mapped[int] = mapped_column(default=10240)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="accounts")
+    addresses: Mapped[list["AccountAddress"]] = relationship(back_populates="account", cascade="all, delete-orphan")
+    app_passwords: Mapped[list["AppPassword"]] = relationship(back_populates="account", cascade="all, delete-orphan")
+
+
+class AccountAddress(Base):
+    """Extra address delivered straight into an account (no rewriting),
+    e.g. info@ -> toddi@. Postfix virtual_alias_maps."""
+
+    __tablename__ = "account_addresses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+
+    account: Mapped[Account] = relationship(back_populates="addresses")
+
+
+class AppPassword(Base):
+    """Per-device password for IMAP/SMTP. Only sha256 stored (random 20+ chars);
+    Dovecot verifies with a SQL query (see dovecot config)."""
+
+    __tablename__ = "app_passwords"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    account: Mapped[Account] = relationship(back_populates="app_passwords")
 
 
 class Mailbox(Base):

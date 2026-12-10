@@ -2,31 +2,61 @@
 {% block title %} · Domains{% endblock %}
 {% block content %}
 <h2>Domains</h2>
-<p class="muted">Alias-Domains: dort werden Aliase angelegt. Reply-Domains: nur für Reverse-Aliase (z. B. die Reply-Domain
-  <code>{{ settings.reply_domain }}</code> und alte SimpleLogin-Domains). Postfix nimmt Mail für alle aktiven Domains an.</p>
+<p class="muted">Postfach-Domain: echte Konten (IMAP). Alias-Domain: Aliase mit Reverse-Alias. Beides geht zusammen.
+  Reverse-Alias-Domain: nur für <code>ra+…</code>-Adressen (z. B. <code>{{ settings.reply_domain }}</code> und alte SimpleLogin-Domains).</p>
 <form class="inline" hx-post="/domains">
-  <input name="domain" placeholder="alias.example.com" required style="flex:1">
-  <select name="kind"><option value="alias">Alias-Domain</option><option value="reply">nur Reverse-Aliase</option></select>
+  <input name="domain" placeholder="example.com" required style="flex:1">
+  <select name="kind">
+    <option value="mail+alias">Postfächer + Aliase</option>
+    <option value="mail">nur Postfächer</option>
+    <option value="alias">nur Aliase</option>
+    <option value="reply">nur Reverse-Aliase</option>
+  </select>
   <button type="submit">Hinzufügen</button>
 </form>
-<table class="striped">
-  <thead><tr><th>Domain</th><th>Typ</th><th>Status</th><th></th></tr></thead>
-  <tbody>
-  {% for d in domains %}
-    <tr class="{% if not d.active %}disabled{% endif %}">
-      <td>{{ d.domain }}</td>
-      <td>{{ "Alias" if d.is_alias_domain else "Reverse-Alias" }}{% if d.owner_id %} <span class="muted">(privat)</span>{% endif %}</td>
-      <td>{{ "aktiv" if d.active else "inaktiv" }}</td>
-      <td class="actions"><button class="outline" hx-post="/domains/{{ d.id }}/toggle">{{ "Deaktivieren" if d.active else "Aktivieren" }}</button></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-<details>
-  <summary>DNS für eine neue Domain</summary>
-<pre>MX     @                    10 {{ settings.hostname }}.
-TXT    @                    "v=spf1 mx -all"
-TXT    {{ settings.dkim_selector }}._domainkey      "v=DKIM1; k=rsa; p=…"   (aliasd dkim-dns)
-TXT    _dmarc               "v=DMARC1; p=quarantine; adkim=r; aspf=r"</pre>
-</details>
+{% if settings.cf_api_token %}
+<p class="muted">DNS wird automatisch alle {{ (settings.dns_reconcile_interval / 60)|int }} Minuten in Cloudflare abgeglichen
+  (für Domains mit „DNS automatisch“). <strong>Achtung:</strong> Das setzt den MX – eine Domain, die noch auf Stalwart
+  zeigt, erst nach der Mail-Übernahme auf automatisch stellen.</p>
+{% else %}
+<p class="flash error">Kein <code>ALIASD_CF_API_TOKEN</code> – DNS- und Zertifikats-Automatik sind aus.</p>
+{% endif %}
+
+{% for d in domains %}
+{% set st = d.dns_status|fromjson %}
+<article class="{% if not d.active %}disabled{% endif %}">
+  <header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
+    <span><strong>{{ d.domain }}</strong>
+      {% if d.is_mail_domain %}<mark>Postfächer</mark>{% endif %}
+      {% if d.is_alias_domain %}<mark>Aliase</mark>{% endif %}
+      {% if not d.is_mail_domain and not d.is_alias_domain %}<mark>Reverse-Aliase</mark>{% endif %}
+      {% if not d.active %}<mark>inaktiv</mark>{% endif %}</span>
+    <span class="muted">
+      {% if d.dns_managed %}DNS automatisch{% if d.dns_checked_at %} · geprüft {{ d.dns_checked_at.strftime("%d.%m. %H:%M") }}
+        {% if st and st.errors %} · <span style="color:#b02a37">{{ st.errors|length }} Fehler</span>{% elif st %} · ✓{% endif %}{% endif %}
+      {% else %}DNS manuell{% endif %}
+    </span>
+  </header>
+  <details>
+    <summary>Einstellungen &amp; DNS</summary>
+    <form hx-post="/domains/{{ d.id }}/settings">
+      <label><input type="checkbox" name="is_mail_domain" {% if d.is_mail_domain %}checked{% endif %}> Postfächer (Konten)</label>
+      <label><input type="checkbox" name="is_alias_domain" {% if d.is_alias_domain %}checked{% endif %}> Aliase</label>
+      <label><input type="checkbox" role="switch" name="dns_managed" {% if d.dns_managed %}checked{% endif %}> DNS automatisch über Cloudflare</label>
+      <label>Zusätzliche SPF-Mechanismen <input name="spf_extra" value="{{ d.spf_extra or '' }}" placeholder="include:_spf.google.com"></label>
+      <button type="submit" class="secondary">Speichern</button>
+      <button type="button" class="outline" hx-post="/domains/{{ d.id }}/toggle">{{ "Deaktivieren" if d.active else "Aktivieren" }}</button>
+    </form>
+    <button class="outline" hx-post="/domains/{{ d.id }}/dns" hx-target="#dns-{{ d.id }}" hx-swap="outerHTML">DNS-Plan anzeigen</button>
+    <div id="dns-{{ d.id }}">
+      {% if st %}
+      <table>
+        {% for a in st.actions if a.action != "ok" %}<tr><td>{{ a.action }}</td><td>{{ a.type }}</td><td><code>{{ a.name }}</code></td></tr>{% endfor %}
+      </table>
+      {% for e in st.errors %}<p class="flash error">{{ e }}</p>{% endfor %}
+      {% endif %}
+    </div>
+  </details>
+</article>
+{% endfor %}
 {% endblock %}

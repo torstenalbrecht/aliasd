@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import dkim
+import dkim.dnsplug
 from dkim.util import parse_tag_value
 
 from ..config import get_settings
@@ -66,3 +67,41 @@ def aligned(dkim_domain: str, from_domain: str) -> bool:
     """Relaxed alignment approximation (shared parent at a dot boundary)."""
     a, b = dkim_domain.lower(), from_domain.lower()
     return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+
+def public_key_txt() -> bytes | None:
+    """Our DKIM TXT record value, derived from the private key."""
+    key = _private_key()
+    if not key:
+        return None
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+
+    priv = serialization.load_pem_private_key(key, password=None)
+    der = priv.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return b"v=DKIM1; k=rsa; p=" + base64.b64encode(der)
+
+
+def local_first_dnsfunc(is_ours, fallback=None):
+    """DKIM key lookup that answers for our own domains without DNS.
+
+    Mail from hosted accounts is signed by rspamd with our key; verifying it
+    locally works before DNS has propagated and cannot be spoofed (the
+    signature still has to verify against our key).
+    """
+    selector = get_settings().dkim_selector
+
+    def lookup(name, timeout=5):
+        n = name.decode() if isinstance(name, bytes) else name
+        n = n.rstrip(".").lower()
+        prefix = f"{selector}._domainkey."
+        if n.startswith(prefix) and is_ours(n[len(prefix):]):
+            return public_key_txt()
+        if fallback is not None:
+            return fallback(name, timeout=timeout)
+        return dkim.dnsplug.get_txt(name, timeout=timeout)
+
+    return lookup

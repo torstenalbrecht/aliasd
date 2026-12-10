@@ -1,22 +1,27 @@
-# aliasd all-in-one: Postfix (MX) + aliasd mail handler + web UI/API
+# aliasd all-in-one mail server:
+#   Postfix (MX 25, submission 465/587) + Dovecot (IMAPS 993, LMTP, Sieve, Quota)
+#   + rspamd (spam, DKIM signing) + aliasd (aliases, web UI/API, DNS/ACME worker)
 # Build from the repo root:
 #   docker build -f docker/allinone/Dockerfile -t aliasd-mta .
-FROM python:3.13-slim-trixie
+FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      postfix postfix-pgsql postfix-policyd-spf-python \
-      supervisor gnupg openssl ca-certificates \
+      postfix postfix-pgsql \
+      dovecot-imapd dovecot-lmtpd dovecot-pgsql dovecot-sieve \
+      rspamd supervisor \
+      python3 python3-venv gnupg openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin aliasd \
- # postfix must not try to deliver locally or rebuild aliases on start
+ && groupadd --gid 5000 vmail \
+ && useradd --system --uid 5000 --gid 5000 --home-dir /data/vmail --shell /usr/sbin/nologin vmail \
  && postconf -e "alias_maps=" "alias_database=" "mydestination=localhost"
 
 COPY pyproject.toml README.md /src/
 COPY src /src/src
-RUN python -m venv /opt/aliasd \
- && /opt/aliasd/bin/pip install --no-cache-dir /src \
+RUN python3 -m venv /opt/aliasd \
+ && /opt/aliasd/bin/pip install --no-cache-dir "/src[mta]" \
  && rm -rf /src
 
 COPY docker/allinone/supervisord.conf /etc/supervisor/aliasd.conf
@@ -29,13 +34,15 @@ ENV PATH=/opt/aliasd/bin:$PATH \
     ALIASD_SMTP_LISTEN_PORT=20381 \
     ALIASD_RELAY_HOST=127.0.0.1 \
     ALIASD_RELAY_PORT=10025 \
-    ALIASD_DKIM_PRIVATE_KEY_PATH=/data/dkim.key
+    ALIASD_DKIM_PRIVATE_KEY_PATH=/data/dkim.key \
+    ALIASD_REDIS_HOST=redis
 
+# /data: dkim.key, tls/, letsencrypt/, vmail/ (all mailboxes!)
 VOLUME ["/data", "/var/spool/postfix"]
-EXPOSE 25 8000
+EXPOSE 25 465 587 993 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
-  CMD python -c "import urllib.request,socket; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3); socket.create_connection(('127.0.0.1', 25), 3).close()" || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
+  CMD /opt/aliasd/bin/python -c "import urllib.request,socket; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3); [socket.create_connection(('127.0.0.1', p), 3).close() for p in (25, 465, 587, 993)]" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["run"]
