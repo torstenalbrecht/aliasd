@@ -7,9 +7,21 @@ mkdir -p "$DATA/tls"
 # DKIM key: generate on first start, keep in the data volume
 : "${ALIASD_DKIM_PRIVATE_KEY_PATH:=$DATA/dkim.key}"
 export ALIASD_DKIM_PRIVATE_KEY_PATH
+case "$ALIASD_DKIM_PRIVATE_KEY_PATH" in
+  "$DATA"/*) ;;
+  *)
+    echo "aliasd: FEHLER: ALIASD_DKIM_PRIVATE_KEY_PATH=$ALIASD_DKIM_PRIVATE_KEY_PATH liegt nicht im Datenvolume $DATA." >&2
+    echo "aliasd: Ein Schlüssel dort ginge beim Neustart verloren. In .env auf $DATA/dkim.key setzen oder die Zeile löschen." >&2
+    exit 1
+    ;;
+esac
 if [ ! -s "$ALIASD_DKIM_PRIVATE_KEY_PATH" ]; then
   echo "aliasd: generating DKIM key at $ALIASD_DKIM_PRIVATE_KEY_PATH"
-  openssl genrsa -out "$ALIASD_DKIM_PRIVATE_KEY_PATH" 2048 2>/dev/null
+  mkdir -p "$(dirname "$ALIASD_DKIM_PRIVATE_KEY_PATH")"
+  if ! err=$(openssl genrsa -out "$ALIASD_DKIM_PRIVATE_KEY_PATH" 2048 2>&1); then
+    echo "aliasd: FEHLER beim Erzeugen des DKIM-Schlüssels: $err" >&2
+    exit 1
+  fi
 fi
 chown aliasd "$ALIASD_DKIM_PRIVATE_KEY_PATH" && chmod 400 "$ALIASD_DKIM_PRIVATE_KEY_PATH"
 
