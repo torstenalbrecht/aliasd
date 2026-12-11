@@ -71,7 +71,7 @@ def run_import(dsn: str, alias_domains: list[str], reply_domains: list[str], dry
         def ensure_domain(name, is_alias, owner=None):
             name = name.lower()
             if name not in known:
-                known[name] = Domain(domain=name, is_alias_domain=is_alias, owner_id=owner)
+                known[name] = Domain(domain=name, is_alias_domain=is_alias, owner_id=owner, dns_managed=False)
                 s.add(known[name])
                 stats["domains"] += 1
             return known[name]

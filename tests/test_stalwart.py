@@ -53,5 +53,5 @@ def test_import_accounts(handler):
 
 def test_doveadm_command():
     cmd = doveadm_command("toddi@np.test", "mail.old", "toddi@np.test", "pw", master_user="master")
-    assert cmd[-5:] == ["backup", "-R", "-u", "toddi@np.test", "imapc:"]
+    assert cmd[-6:] == ["sync", "-1", "-R", "-u", "toddi@np.test", "imapc:"]
     assert "imapc_master_user=master" in cmd and "imapc_ssl=imaps" in cmd

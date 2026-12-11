@@ -131,8 +131,10 @@ def doveadm_command(account: str, host: str, user: str, password: str, *, port: 
     cmd = ["doveadm"]
     for k, v in opts.items():
         cmd += ["-o", f"{k}={v}"]
-    # -R: pull from remote into the local account; backup = one-way mirror
-    return cmd + ["backup", "-R", "-u", account, "imapc:"]
+    # sync -1 -R: one-way pull from the remote into the local account.
+    # Unlike `backup` it never deletes local-only mail (mail delivered to
+    # aliasd directly, e.g. via aliases, between import and MX switch).
+    return cmd + ["sync", "-1", "-R", "-u", account, "imapc:"]
 
 
 def migrate_mail(account: str, host: str, user: str, password: str, run=subprocess.run, **kw) -> str:
