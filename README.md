@@ -1,3 +1,5 @@
+<img src="docs/assets/icon-512.png" alt="" width="96" align="right">
+
 # aliasd
 
 Selbst gehosteter E-Mail-Alias-Dienst für Postfix – Ersatz für SimpleLogin und,
