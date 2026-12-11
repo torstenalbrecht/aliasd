@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     public_ipv6: str = ""
     redis_host: str = "redis"
     redis_port: int = 6379
+    # rspamd asks this resolver (RBLs block shared/public resolvers).
+    # Default: the Unbound instance inside the all-in-one container. Empty = system resolver.
+    rspamd_resolver: str = "127.0.0.1:5353"
     spam_reject_score: float = 15
     spam_header_score: float = 6
     spam_greylist_score: float = 4

@@ -10,7 +10,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       postfix postfix-pgsql \
       dovecot-imapd dovecot-lmtpd dovecot-pgsql dovecot-sieve \
-      rspamd supervisor \
+      rspamd unbound dns-root-data supervisor \
       python3 python3-venv gnupg openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin aliasd \
@@ -26,6 +26,7 @@ RUN python3 -m venv /opt/aliasd \
 
 COPY docker/allinone/supervisord.conf /etc/supervisor/aliasd.conf
 COPY docker/allinone/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/allinone/healthcheck.sh /usr/local/bin/healthcheck.sh
 
 ENV PATH=/opt/aliasd/bin:$PATH \
     PYTHONUNBUFFERED=1 \
@@ -41,8 +42,10 @@ ENV PATH=/opt/aliasd/bin:$PATH \
 VOLUME ["/data", "/var/spool/postfix"]
 EXPOSE 25 465 587 993 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
-  CMD /opt/aliasd/bin/python -c "import urllib.request,socket; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3); [socket.create_connection(('127.0.0.1', p), 3).close() for p in (25, 465, 587, 993)]" || exit 1
+# Health = all supervised processes RUNNING + web answers. No TCP probes on the
+# mail ports: those would log "lost connection after CONNECT" every 30 s.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s \
+  CMD /usr/local/bin/healthcheck.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["run"]

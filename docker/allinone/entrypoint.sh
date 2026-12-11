@@ -44,6 +44,11 @@ case "${1:-run}" in
       aliasd cert --quiet || echo "aliasd: ACME failed, keeping current certificate (worker retries)"
     fi
     aliasd mail-config
+    # DNSSEC trust anchor for unbound (falls back to the built-in anchor offline)
+    mkdir -p /var/lib/unbound && chown unbound /var/lib/unbound 2>/dev/null || true
+    unbound-anchor -a /var/lib/unbound/root.key >/dev/null 2>&1 || true
+    [ -s /var/lib/unbound/root.key ] || cp /usr/share/dns/root.key /var/lib/unbound/root.key
+    chown unbound /var/lib/unbound/root.key 2>/dev/null || true
     mkdir -p /run/dovecot /var/lib/rspamd && chown _rspamd:_rspamd /var/lib/rspamd
     # fresh spool volume: create queue directories with correct ownership
     postfix set-permissions >/dev/null 2>&1 || true
