@@ -41,7 +41,10 @@ class Settings(BaseSettings):
     random_alias_style: Literal["words", "uuid"] = "words"
 
     # --- auth -------------------------------------------------------------
-    auth_mode: Literal["cloudflare", "oidc", "dev"] = "cloudflare"
+    # local = users + passwords in aliasd itself (optional TOTP), no external IdP
+    auth_mode: Literal["local", "cloudflare", "oidc", "dev"] = "local"
+    session_max_age: int = 12 * 3600
+    password_min_length: int = 12
     # Comma-separated e-mails allowed to auto-provision an account on first login.
     # Empty = only users created via CLI/import can log in.
     allowed_emails: str = ""

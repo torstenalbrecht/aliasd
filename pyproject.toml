@@ -21,6 +21,7 @@ dependencies = [
   "pyjwt[crypto]>=2.8",
   "typer>=0.12",
   "cryptography>=42",
+  "qrcode>=7.4",
 ]
 
 [project.optional-dependencies]

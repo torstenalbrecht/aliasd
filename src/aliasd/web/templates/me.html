@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %} · Mein Zugang{% endblock %}
+{% block content %}
+<h2>Mein Zugang</h2>
+<p>{{ user.email }}{% if user.is_admin %} · Admin{% endif %}</p>
+
+{% if local %}
+<article>
+  <header><strong>Passwort ändern</strong></header>
+  <form hx-post="/me/password" data-reset>
+    <label>Aktuelles Passwort <input type="password" name="current" autocomplete="current-password" required></label>
+    <label>Neues Passwort (mind. {{ settings.password_min_length }} Zeichen)
+      <input type="password" name="new" autocomplete="new-password" minlength="{{ settings.password_min_length }}" required></label>
+    <label>Neues Passwort wiederholen <input type="password" name="repeat" autocomplete="new-password" required></label>
+    <button type="submit">Ändern</button>
+  </form>
+</article>
+
+<article id="totp">
+  <header><strong>Zwei-Faktor-Anmeldung (TOTP)</strong></header>
+  {% if user.totp_secret %}
+    <p>✅ Aktiv. Beim Login wird ein Code aus deiner Authenticator-App abgefragt.</p>
+    <form hx-post="/me/totp/disable" class="inline">
+      <input type="password" name="password" placeholder="Passwort zur Bestätigung" required style="flex:1">
+      <button type="submit" class="outline contrast">2FA ausschalten</button>
+    </form>
+  {% else %}
+    <p>Aus. Empfohlen, weil die Oberfläche über das Internet erreichbar ist.
+      Funktioniert mit jeder Authenticator-App (z. B. 1Password, Aegis, Google Authenticator).</p>
+    <button hx-post="/me/totp/start" hx-target="#totp" hx-swap="innerHTML">2FA einrichten</button>
+  {% endif %}
+</article>
+{% else %}
+<p class="muted">Die Anmeldung läuft über {{ "Cloudflare Access" if settings.auth_mode == "cloudflare" else "den Identity Provider" }}.
+  Passwort und 2FA werden dort verwaltet.</p>
+{% endif %}
+{% endblock %}

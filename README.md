@@ -9,7 +9,7 @@ als All-in-one-Image, auch für Stalwart (Postfächer, IMAP, Spamfilter, DNS + Z
 - **PGP/MIME**-Verschlüsselung pro Postfach
 - **Web-UI** (FastAPI + HTMX) und **REST-API**
 - **Bitwarden**-Generator: addy.io- und SimpleLogin-kompatible Endpunkte
-- **Login** über Cloudflare Access (z. B. mit Entra ID als IdP) oder direkt per OIDC/Entra ID
+- **Login** lokal mit Benutzern und Passwort plus optionaler 2FA (TOTP), alternativ Cloudflare Access oder OIDC (z. B. Entra ID)
 - **Import aus SimpleLogin** inkl. bestehender Reverse-Aliase und API-Keys
 - DKIM-Signatur, DKIM-Prüfung gegen gefälschte Antworten, kein Backscatter
 - **Mailserver** (All-in-one): Konten mit IMAP/Submission, App-Passwörter, Quota, rspamd,
@@ -30,7 +30,7 @@ docker compose run --rm web aliasd dkim-dns                       # TXT-Record f
 
 docker compose run --rm web aliasd add-domain alias.example.com
 docker compose run --rm web aliasd add-domain example.com --reply-only   # = ALIASD_REPLY_DOMAIN
-docker compose run --rm web aliasd add-user du@example.com --admin
+docker compose run --rm web aliasd add-user du@example.com --admin   # gibt ein Startpasswort aus
 docker compose up -d web smtp
 ```
 
@@ -70,7 +70,7 @@ SimpleLogin-Import im Container:
 ## CLI
 
 ```
-aliasd init-db | add-domain | add-user | add-mailbox | api-key
+aliasd init-db | add-domain | add-user | set-password | add-mailbox | api-key
 aliasd dkim-dns [--generate]
 aliasd import-simplelogin --dsn … --alias-domain … [--apply]
 aliasd add-account | app-password | dns [--apply] | cert | worker

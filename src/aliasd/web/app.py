@@ -4,7 +4,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..config import get_settings
-from . import accounts, api, clientconfig, ui
+from . import accounts, api, clientconfig, ui, userauth
 from .auth import LoginRequired, email_from_claims, oauth, setup_oidc
 
 
@@ -17,6 +17,7 @@ def create_app() -> FastAPI:
         same_site="lax",
         https_only=st.base_url.startswith("https"),
         session_cookie="aliasd_session",
+        max_age=st.session_max_age,
     )
     # Bitwarden web vault / extensions call the API cross-origin. Auth is a
     # header (no cookies), so a wildcard origin without credentials is safe.
@@ -32,11 +33,10 @@ def create_app() -> FastAPI:
     async def _login(request: Request, exc: LoginRequired):
         return RedirectResponse("/login", status_code=303)
 
-    @app.get("/login")
-    async def login(request: Request):
-        if st.auth_mode != "oidc":
-            return RedirectResponse("/", status_code=303)
-        return await oauth.oidc.authorize_redirect(request, f"{st.base_url}/auth/callback")
+    if st.auth_mode == "oidc":
+        @app.get("/login")
+        async def login(request: Request):
+            return await oauth.oidc.authorize_redirect(request, f"{st.base_url}/auth/callback")
 
     @app.get("/auth/callback")
     async def callback(request: Request):
@@ -53,6 +53,8 @@ def create_app() -> FastAPI:
         request.session.clear()
         if st.auth_mode == "cloudflare":
             return RedirectResponse("/cdn-cgi/access/logout", status_code=303)
+        if st.auth_mode == "local":
+            return RedirectResponse("/login", status_code=303)
         return HTMLResponse('Abgemeldet. <a href="/login">Erneut anmelden</a>')
 
     @app.get("/healthz")
@@ -61,6 +63,7 @@ def create_app() -> FastAPI:
 
     app.include_router(clientconfig.router)
     app.include_router(api.router)
+    app.include_router(userauth.router)
     app.include_router(accounts.router)
     app.include_router(ui.router)
     return app

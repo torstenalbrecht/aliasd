@@ -42,6 +42,10 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)  # login identity
     name: Mapped[str | None] = mapped_column(String(200))
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # local login (ALIASD_AUTH_MODE=local)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    totp_secret: Mapped[str | None] = mapped_column(String(64))
+    totp_last: Mapped[int | None] = mapped_column()  # last accepted time step (replay protection)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     mailboxes: Mapped[list["Mailbox"]] = relationship(back_populates="user", cascade="all, delete-orphan")

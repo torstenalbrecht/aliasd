@@ -32,8 +32,9 @@
     <li><a href="/mailboxes">Ziel-Postfächer</a></li>
     <li><a href="/api-keys">API-Keys</a></li>
     <li><a href="/logs">Protokoll</a></li>
-    {% if user.is_admin %}<li><a href="/domains">Domains</a></li>{% endif %}
-    <li><a href="/logout" class="secondary">{{ user.email }} ↩</a></li>
+    {% if user.is_admin %}<li><a href="/domains">Domains</a></li><li><a href="/users">Benutzer</a></li>{% endif %}
+    <li><a href="/me" class="secondary">{{ user.email }}</a></li>
+    <li><a href="/logout" class="secondary" title="Abmelden">↩</a></li>
   </ul>
 </nav>
 <main class="container">

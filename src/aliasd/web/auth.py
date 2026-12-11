@@ -1,6 +1,7 @@
 """Authentication.
 
 UI login, selected by ALIASD_AUTH_MODE:
+  local       users and passwords in aliasd (optional TOTP), see web/userauth.py
   cloudflare  Cloudflare Access sits in front (via Tunnel). We verify the
               Cf-Access-Jwt-Assertion JWT against the team's JWKS + AUD.
               Entra ID can be the IdP inside Cloudflare Access.
@@ -71,6 +72,17 @@ def email_from_claims(claims: dict) -> str | None:
 def current_user(request: Request, s: Session = Depends(get_session)) -> User:
     st = get_settings()
     email = name = None
+
+    if st.auth_mode == "local":
+        import time
+
+        uid = request.session.get("uid")
+        user = s.get(User, uid) if uid else None
+        fresh = time.time() - request.session.get("t", 0) < st.session_max_age
+        if user is None or not fresh or request.session.get("pwv") != (user.password_hash or "")[-16:]:
+            request.session.pop("uid", None)
+            raise LoginRequired()
+        return user
 
     if st.auth_mode == "dev":
         email = st.dev_user_email

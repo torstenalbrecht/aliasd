@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %} · Benutzer{% endblock %}
+{% block content %}
+<h2>Benutzer</h2>
+<p class="muted">Benutzer melden sich an der Weboberfläche an und besitzen Aliase und Konten.
+  {% if not local %}Login über {{ settings.auth_mode }} – Passwörter werden hier nicht verwendet.{% endif %}</p>
+
+{% if notice %}
+<article>
+  <p><strong>{{ notice }}</strong></p>
+  <p style="font-size:1.3rem"><code class="addr">{{ secret_value }}</code></p>
+  <p class="muted">Sicher weitergeben; der Benutzer ändert es nach dem ersten Login unter „Mein Zugang“.</p>
+</article>
+{% endif %}
+
+<form class="inline" method="post" action="/users">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="email" name="email" placeholder="name@example.com" required style="flex:1">
+  <input name="name" placeholder="Name" style="flex:1">
+  <label><input type="checkbox" name="is_admin" value="true"> Admin</label>
+  <button type="submit">Benutzer anlegen</button>
+</form>
+
+<table class="striped">
+  <thead><tr><th>E-Mail</th><th>Name</th><th>Rolle</th><th>2FA</th><th>Aliase / Konten</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td>{{ u.email }}</td><td>{{ u.name or "" }}</td>
+      <td>{{ "Admin" if u.is_admin else "Benutzer" }}</td>
+      <td>{{ "✓" if u.totp_secret else "–" }}</td>
+      <td>{{ u.aliases|length }} / {{ u.accounts|length }}</td>
+      <td class="actions">
+        {% if local %}
+        <form method="post" action="/users/{{ u.id }}/reset" style="display:inline" onsubmit="return confirm('Neues Passwort für {{ u.email }} erzeugen? 2FA wird zurückgesetzt.')">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="outline">Passwort zurücksetzen</button></form>
+        {% endif %}
+        {% if u.id != user.id %}
+        <button class="outline" hx-post="/users/{{ u.id }}/admin">{{ "Admin entziehen" if u.is_admin else "Zum Admin" }}</button>
+        <button class="outline contrast" hx-delete="/users/{{ u.id }}" hx-confirm="{{ u.email }} löschen?">Löschen</button>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

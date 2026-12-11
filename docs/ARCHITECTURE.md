@@ -92,12 +92,15 @@ Reverse-Alias für eine neue Adresse. Mail dorthin geht als Alias raus.
 
 | Modus | Wie | Wann |
 |---|---|---|
-| `cloudflare` (Standard) | Cloudflare Access vor dem Tunnel, aliasd prüft das `Cf-Access-Jwt-Assertion`-JWT (JWKS + AUD + Issuer). **Entra ID kann als IdP in Access hängen** – dann hast du beides. | passt zu deinem Setup (Tunnel als einziger Ingress) |
+| `local` (Standard) | Benutzer und Passwörter in aliasd (scrypt), optional TOTP-2FA mit QR-Code, Sperre nach 5 Fehlversuchen pro Konto bzw. 20 pro IP in 15 min, Sitzungen enden beim Passwortwechsel | kein externer Dienst nötig |
+| `cloudflare` | Cloudflare Access vor dem Tunnel, aliasd prüft das `Cf-Access-Jwt-Assertion`-JWT (JWKS + AUD + Issuer). **Entra ID kann als IdP in Access hängen** – dann hast du beides. | passt zu deinem Setup (Tunnel als einziger Ingress) |
 | `oidc` | direkter OIDC-Login, z. B. Entra ID (Authorization Code Flow) | ohne Cloudflare Access |
 | `dev` | fester Benutzer | nur lokal |
 
-Benutzer entstehen per CLI/Import oder automatisch beim ersten Login, wenn die
-Adresse in `ALIASD_ALLOWED_EMAILS` steht. Admins (Domains-Verwaltung) über
+Benutzer entstehen per CLI (`aliasd add-user`), in der UI unter „Benutzer“ (Admins, mit
+Startpasswort), per Import, oder – bei `cloudflare`/`oidc` – automatisch beim ersten Login,
+wenn die Adresse in `ALIASD_ALLOWED_EMAILS` steht. `local` und Cloudflare Access lassen sich
+kombinieren: Access mit Einmalcode davor als zusätzliche Hürde, aliasd-Login dahinter. Admins (Domains-Verwaltung) über
 `ALIASD_ADMIN_EMAILS` oder `aliasd add-user --admin`.
 
 UI-Requests sind per CSRF-Token geschützt (HTMX-Header bzw. Formularfeld).

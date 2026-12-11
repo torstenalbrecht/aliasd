@@ -86,9 +86,10 @@ Dazu muss kein Port 80 offen sein. Erste Ausstellung beim Containerstart, Erneue
 den Worker; Postfix und Dovecot werden danach neu geladen. Bis zur ersten Ausstellung läuft
 ein selbstsigniertes Zertifikat. Zum Testen `ALIASD_ACME_STAGING=true` setzen (eigenes Limit).
 
-### Cloudflare Access
+### Cloudflare Access (optional)
 
-Die Hostnamen `autoconfig.*`, `autodiscover.*` und `mta-sts.*` **nicht** hinter Access legen,
+Mit `ALIASD_AUTH_MODE=local` ist Access nicht nötig. Wer es trotzdem davor setzt (z. B. mit
+Einmalcode per Mail als zusätzliche Hürde): Die Hostnamen `autoconfig.*`, `autodiscover.*` und `mta-sts.*` **nicht** hinter Access legen,
 Mailclients und fremde Mailserver müssen sie ohne Login erreichen. Die Access-Application
 gilt nur für den UI-Hostnamen (plus die Bypass-Regel für `/api/*`).
 

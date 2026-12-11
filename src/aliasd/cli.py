@@ -104,10 +104,46 @@ def cmd_worker():
 
 
 @app.command("add-user")
-def cmd_add_user(email: str, name: str = "", admin: bool = False):
+def cmd_add_user(
+    email: str,
+    name: str = "",
+    admin: bool = False,
+    password: bool = typer.Option(False, "--password", help="Ask for the password instead of generating one"),
+):
+    """Create a web user. With local login a password is generated (or asked for)."""
+    from .localauth import hash_password, password_problem, random_password
+
+    pw = None
+    if password:
+        pw = typer.prompt("Passwort", hide_input=True, confirmation_prompt=True)
+        if problem := password_problem(pw):
+            raise typer.BadParameter(problem)
+    elif get_settings().auth_mode == "local":
+        pw = random_password()
     with session_scope() as s:
-        s.add(User(email=norm(email), name=name or None, is_admin=admin))
+        s.add(User(email=norm(email), name=name or None, is_admin=admin,
+                   password_hash=hash_password(pw) if pw else None))
     typer.echo(f"added {email}")
+    if pw and not password:
+        typer.echo(f"Startpasswort: {pw}")
+
+
+@app.command("set-password")
+def cmd_set_password(email: str, reset_2fa: bool = typer.Option(False, "--reset-2fa", help="Also remove TOTP")):
+    """Set a new web password (ends all sessions of that user)."""
+    from .localauth import hash_password, password_problem
+
+    pw = typer.prompt("Neues Passwort", hide_input=True, confirmation_prompt=True)
+    if problem := password_problem(pw):
+        raise typer.BadParameter(problem)
+    with session_scope() as s:
+        u = s.scalar(select(User).where(User.email == norm(email)))
+        if not u:
+            raise typer.BadParameter("unknown user")
+        u.password_hash = hash_password(pw)
+        if reset_2fa:
+            u.totp_secret = u.totp_last = None
+    typer.echo("ok")
 
 
 @app.command("add-mailbox")
