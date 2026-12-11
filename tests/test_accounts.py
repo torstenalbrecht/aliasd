@@ -78,3 +78,36 @@ def test_non_admin_cannot_create_accounts(admin_world):
     c = admin_world
     r = c.post("/accounts", data={"local": "x", "domain": "np.test"}, headers={"X-CSRF-Token": csrf(c)})
     assert r.status_code == 403
+
+
+def test_delete_domain(admin_world):
+    from aliasd.models import Contact, DeletedAlias
+    from aliasd.services import create_alias, delete_domain, get_or_create_contact
+
+    with session_scope() as s:
+        u = s.scalar(select(User))
+        create_account(s, u, "toddi", "np.test")
+        a = create_alias(s, u, domain="alias.test", local_part="shop")
+        s.add(Domain(domain="reply.test", is_alias_domain=False))
+        s.add(Domain(domain="empty.test"))
+        s.flush()
+        get_or_create_contact(s, a, "x@ext.example")  # ra+... on reply_domain (reply.test)
+
+    with session_scope() as s:
+        dom = lambda n: s.scalar(select(Domain).where(Domain.domain == n))  # noqa: E731
+        assert delete_domain(s, dom("empty.test")) == {}
+        assert delete_domain(s, dom("np.test")) == {"accounts": 1}
+        assert delete_domain(s, dom("alias.test")) == {"aliases": 1}
+        assert delete_domain(s, dom("reply.test")) == {"reverse_aliases": 1}
+        assert delete_domain(s, dom("alias.test"), with_aliases=True) == {}
+    with session_scope() as s:
+        assert {d.domain for d in s.scalars(select(Domain))} == {"np.test", "reply.test"}
+        assert s.scalar(select(DeletedAlias.email)) == "shop@alias.test"
+        assert s.scalar(select(Contact)) is None  # contacts went with the alias
+
+    c = admin_world
+    h = {"X-CSRF-Token": csrf(c), "HX-Request": "true"}
+    with session_scope() as s:
+        np_id = s.scalar(select(Domain.id).where(Domain.domain == "np.test"))
+    r = c.post(f"/domains/{np_id}/delete", headers=h)
+    assert "1 Konten" in r.text and r.headers["HX-Retarget"] == "#flash"

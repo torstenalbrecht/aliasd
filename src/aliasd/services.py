@@ -272,3 +272,42 @@ def create_app_password(s: Session, acc: Account, name: str) -> tuple[AppPasswor
     s.add(p)
     s.flush()
     return p, raw
+
+
+# --- domain removal ----------------------------------------------------------------
+
+def domain_usage(s: Session, domain: str) -> dict[str, int]:
+    """What still lives on a domain (addresses ending in @domain)."""
+    like = f"%@{domain.lower()}"
+    from sqlalchemy import func
+
+    return {
+        "aliases": s.scalar(select(func.count(Alias.id)).where(Alias.email.like(like))) or 0,
+        "accounts": s.scalar(select(func.count(Account.id)).where(Account.email.like(like))) or 0,
+        "account_addresses": s.scalar(select(func.count(AccountAddress.id)).where(AccountAddress.email.like(like))) or 0,
+        "reverse_aliases": s.scalar(select(func.count(Contact.id)).where(Contact.reply_email.like(like))) or 0,
+    }
+
+
+USAGE_LABELS = {
+    "aliases": "Aliase",
+    "accounts": "Konten",
+    "account_addresses": "Zusatzadressen",
+    "reverse_aliases": "Reverse-Aliase (laufende Konversationen)",
+}
+
+
+def delete_domain(s: Session, d: Domain, with_aliases: bool = False) -> dict[str, int]:
+    """Delete a domain. Refuses while anything still uses it, except aliases
+    when with_aliases is set (they are tombstoned like a normal delete).
+    Returns the blocking usage (empty dict = deleted)."""
+    usage = domain_usage(s, d.domain)
+    if with_aliases and usage["aliases"]:
+        for a in s.scalars(select(Alias).where(Alias.email.like(f"%@{d.domain}"))):
+            delete_alias(s, a)
+        s.flush()
+        usage = domain_usage(s, d.domain)
+    blocking = {k: v for k, v in usage.items() if v}
+    if not blocking:
+        s.delete(d)
+    return blocking

@@ -36,6 +36,29 @@ def cmd_add_domain(
     typer.echo(f"added {domain}")
 
 
+@app.command("remove-domain")
+def cmd_remove_domain(
+    domain: str,
+    with_aliases: bool = typer.Option(False, help="Also delete all aliases on it (tombstoned, never reused)"),
+):
+    """Delete a domain. Refuses while accounts, addresses or reverse aliases use it."""
+    from .services import USAGE_LABELS, delete_domain
+
+    with session_scope() as s:
+        d = s.scalar(select(Domain).where(Domain.domain == domain.lower()))
+        if not d:
+            raise typer.BadParameter("unknown domain")
+        blocking = delete_domain(s, d, with_aliases=with_aliases)
+        if blocking:
+            s.rollback()
+            for k, n in blocking.items():
+                typer.echo(f"  {n:>6}  {USAGE_LABELS[k]}", err=True)
+            typer.echo(f"{domain} wird noch benutzt – nicht gelöscht." +
+                       (" (--with-aliases löscht die Aliase mit)" if "aliases" in blocking else ""), err=True)
+            raise typer.Exit(1)
+    typer.echo(f"removed {domain}")
+
+
 @app.command("add-account")
 def cmd_add_account(email: str, owner: str = typer.Option(..., help="web login (user e-mail)"),
                     name: str = "", quota_mb: int = 10240):

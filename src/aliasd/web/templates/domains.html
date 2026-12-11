@@ -46,6 +46,12 @@
       <label>Zusätzliche SPF-Mechanismen <input name="spf_extra" value="{{ d.spf_extra or '' }}" placeholder="include:_spf.google.com"></label>
       <button type="submit" class="secondary">Speichern</button>
       <button type="button" class="outline" hx-post="/domains/{{ d.id }}/toggle">{{ "Deaktivieren" if d.active else "Aktivieren" }}</button>
+      <button type="button" class="outline contrast" hx-post="/domains/{{ d.id }}/delete"
+        hx-confirm="{{ d.domain }} löschen? Mail an diese Domain wird danach abgewiesen. DNS-Einträge bei Cloudflare bleiben stehen.">Löschen</button>
+      {% if d.is_alias_domain %}
+      <button type="button" class="outline contrast" hx-post="/domains/{{ d.id }}/delete" hx-vals='{"with_aliases": "true"}'
+        hx-confirm="{{ d.domain }} MIT ALLEN ALIASEN löschen? Die Alias-Adressen werden endgültig gesperrt und nie wieder vergeben.">Mit Aliasen löschen</button>
+      {% endif %}
     </form>
     <button class="outline" hx-post="/domains/{{ d.id }}/dns" hx-target="#dns-{{ d.id }}" hx-swap="outerHTML">DNS-Plan anzeigen</button>
     <div id="dns-{{ d.id }}">

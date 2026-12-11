@@ -293,3 +293,19 @@ def domain_toggle(domain_id: int, user: User = Depends(admin_user), s: Session =
         raise HTTPException(404)
     d.active = not d.active
     return hx_redirect("/domains")
+
+
+@router.post("/domains/{domain_id}/delete")
+def domain_delete(domain_id: int, with_aliases: bool = Form(False), user: User = Depends(admin_user),
+                  s: Session = Depends(get_session)):
+    from ..services import USAGE_LABELS, delete_domain
+
+    d = s.get(Domain, domain_id)
+    if d is None:
+        raise HTTPException(404)
+    name = d.domain
+    blocking = delete_domain(s, d, with_aliases=with_aliases)
+    if blocking:
+        parts = ", ".join(f"{n} {USAGE_LABELS[k]}" for k, n in blocking.items())
+        return flash(f"{name} wird noch benutzt: {parts}. Erst entfernen oder die Domain nur deaktivieren.")
+    return hx_redirect("/domains")
