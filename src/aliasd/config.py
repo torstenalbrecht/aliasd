@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # local = users + passwords in aliasd itself (optional TOTP), no external IdP
     auth_mode: Literal["local", "cloudflare", "oidc", "dev"] = "local"
     session_max_age: int = 12 * 3600
+    # local login: admins must have TOTP or a passkey before they can do anything else
+    require_admin_2fa: bool = True
     password_min_length: int = 12
     # Comma-separated e-mails allowed to auto-provision an account on first login.
     # Empty = only users created via CLI/import can log in.

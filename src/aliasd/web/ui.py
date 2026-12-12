@@ -36,8 +36,13 @@ router = APIRouter(dependencies=[Depends(check_csrf)])
 
 
 def page(request: Request, name: str, user: User, **ctx):
+    from datetime import datetime, timezone
+
+    from ..services import SCOPE_PRESETS
+
     return templates.TemplateResponse(
-        request, name, {"user": user, "csrf": csrf_token(request), "settings": get_settings(), **ctx}
+        request, name, {"user": user, "csrf": csrf_token(request), "settings": get_settings(),
+                        "now": datetime.now(timezone.utc), "scope_presets": SCOPE_PRESETS, **ctx}
     )
 
 
@@ -240,9 +245,26 @@ def api_keys_page(request: Request, user: User = Depends(current_user)):
     return page(request, "api_keys.html", user, keys=user.api_keys)
 
 
+def _scope_label(scopes: str) -> str:
+    from ..services import SCOPE_PRESETS
+
+    for label, value in SCOPE_PRESETS.values():
+        if value == scopes:
+            return label
+    return scopes
+
+
+templates.env.filters["scope_label"] = _scope_label
+
+
 @router.post("/api-keys", response_class=HTMLResponse)
-def api_key_create(request: Request, name: str = Form(...), user: User = Depends(current_user), s: Session = Depends(get_session)):
-    k, raw = create_api_key(s, user, name.strip() or "API-Key")
+def api_key_create(request: Request, name: str = Form(...), preset: str = Form("bitwarden"),
+                   expires_days: int = Form(0), user: User = Depends(current_user), s: Session = Depends(get_session)):
+    from ..services import SCOPE_PRESETS
+
+    scopes = SCOPE_PRESETS.get(preset, SCOPE_PRESETS["bitwarden"])[1]
+    k, raw = create_api_key(s, user, name.strip() or "API-Key", scopes=scopes,
+                            expires_days=expires_days if expires_days > 0 else None)
     return page(request, "api_keys.html", user, keys=user.api_keys, new_key=raw)
 
 

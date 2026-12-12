@@ -5,6 +5,33 @@
 <p>{{ user.email }}{% if user.is_admin %} · Admin{% endif %}</p>
 
 {% if local %}
+{% if need_2fa %}
+<p class="flash error">Als Admin brauchst du einen zweiten Faktor. Richte unten einen Passkey (z. B. YubiKey) oder TOTP ein,
+  danach ist die restliche Oberfläche wieder erreichbar.</p>
+{% endif %}
+<article id="passkeys">
+  <header><strong>Passkeys und Sicherheitsschlüssel</strong></header>
+  <p class="muted">Anmeldung ohne Passwort, mit PIN oder Fingerabdruck am Gerät. Schutz gegen Phishing.
+    Gebunden an <code>{{ settings.base_url }}</code>.</p>
+  {% if user.passkeys %}
+  <table class="striped"><tbody>
+    {% for pk in user.passkeys %}
+    <tr id="pk-{{ pk.id }}"><td>{{ pk.name }}</td>
+      <td class="muted">angelegt {{ pk.created_at.strftime("%d.%m.%Y") }}{% if pk.last_used_at %}, zuletzt {{ pk.last_used_at.strftime("%d.%m.%Y") }}{% endif %}</td>
+      <td class="actions"><button class="outline contrast" hx-delete="/me/passkeys/{{ pk.id }}" hx-target="#pk-{{ pk.id }}"
+        hx-swap="outerHTML" hx-confirm="Passkey „{{ pk.name }}“ entfernen?">Entfernen</button></td></tr>
+    {% endfor %}
+  </tbody></table>
+  {% if not user.totp_secret %}<p class="muted">Ohne TOTP ist die Anmeldung nur noch per Passkey möglich. Richte am besten einen
+    zweiten Schlüssel als Reserve ein (z. B. deinen Nitrokey).</p>{% endif %}
+  {% endif %}
+  <div class="inline">
+    <input id="passkey-name" placeholder="z. B. YubiKey 5C" style="flex:1">
+    <button type="button" id="passkey-add" data-csrf="{{ csrf }}">Passkey hinzufügen</button>
+  </div>
+  <p id="passkey-error" class="flash" hidden></p>
+</article>
+
 <article>
   <header><strong>Passwort ändern</strong></header>
   <form hx-post="/me/password" data-reset>

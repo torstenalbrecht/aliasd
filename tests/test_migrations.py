@@ -7,6 +7,9 @@ from sqlalchemy import inspect, text
 
 from aliasd.db import _alembic_config, get_engine, init_db
 from aliasd.models import Base
+from alembic.script import ScriptDirectory
+
+HEAD = ScriptDirectory.from_config(_alembic_config()).get_current_head()
 
 
 def reset():
@@ -28,7 +31,7 @@ def columns(table):
 def test_fresh_install_reaches_head():
     reset()
     init_db()
-    assert version() == "0002"
+    assert version() == HEAD
     assert "site" in columns("aliases")
 
 
@@ -39,7 +42,7 @@ def test_upgrade_from_older_revision_keeps_data():
         c.execute(text("INSERT INTO users (email, is_admin, created_at) VALUES ('old@x.test', true, CURRENT_TIMESTAMP)"))
     assert "site" not in columns("aliases")
     init_db()
-    assert version() == "0002" and "site" in columns("aliases")
+    assert version() == HEAD and "site" in columns("aliases")
     with get_engine().connect() as c:
         assert c.execute(text("SELECT email FROM users")).scalar() == "old@x.test"
 
@@ -55,7 +58,7 @@ def test_adopt_database_created_before_migrations():
         c.execute(text("INSERT INTO users (email, is_admin, created_at) VALUES ('legacy@x.test', false, CURRENT_TIMESTAMP)"))
     msg = init_db()
     assert "übernommen" in msg
-    assert version() == "0002"
+    assert version() == HEAD
     assert "totp_last" in columns("users") and "site" in columns("aliases")
     with get_engine().connect() as c:
         assert c.execute(text("SELECT email FROM users")).scalar() == "legacy@x.test"

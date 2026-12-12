@@ -1,11 +1,14 @@
+from pathlib import Path
+
 from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..config import get_settings
-from . import accounts, api, clientconfig, ui, userauth
-from .auth import LoginRequired, email_from_claims, oauth, setup_oidc
+from . import accounts, api, clientconfig, passkeys, ui, userauth
+from .auth import LoginRequired, SecondFactorRequired, email_from_claims, oauth, setup_oidc
 
 
 def create_app() -> FastAPI:
@@ -29,9 +32,37 @@ def create_app() -> FastAPI:
     )
     setup_oidc()
 
+    csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+           "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+           "frame-ancestors 'none'")
+    hsts = st.base_url.startswith("https://")
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        h = response.headers
+        if not request.url.path.startswith("/api/docs"):  # Swagger UI loads its assets from a CDN
+            h.setdefault("Content-Security-Policy", csp)
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "same-origin")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if hsts:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
+
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
+
     @app.exception_handler(LoginRequired)
     async def _login(request: Request, exc: LoginRequired):
         return RedirectResponse("/login", status_code=303)
+
+    @app.exception_handler(SecondFactorRequired)
+    async def _need_2fa(request: Request, exc: SecondFactorRequired):
+        if request.headers.get("HX-Request"):
+            return HTMLResponse("", headers={"HX-Redirect": "/me?setup=2fa"})
+        return RedirectResponse("/me?setup=2fa", status_code=303)
 
     if st.auth_mode == "oidc":
         @app.get("/login")
@@ -63,6 +94,7 @@ def create_app() -> FastAPI:
 
     app.include_router(clientconfig.router)
     app.include_router(api.router)
+    app.include_router(passkeys.router)
     app.include_router(userauth.router)
     app.include_router(accounts.router)
     app.include_router(ui.router)

@@ -151,7 +151,7 @@ def cmd_add_user(
 
 
 @app.command("set-password")
-def cmd_set_password(email: str, reset_2fa: bool = typer.Option(False, "--reset-2fa", help="Also remove TOTP")):
+def cmd_set_password(email: str, reset_2fa: bool = typer.Option(False, "--reset-2fa", help="Also remove TOTP and passkeys")):
     """Set a new web password (ends all sessions of that user)."""
     from .localauth import hash_password, password_problem
 
@@ -165,6 +165,7 @@ def cmd_set_password(email: str, reset_2fa: bool = typer.Option(False, "--reset-
         u.password_hash = hash_password(pw)
         if reset_2fa:
             u.totp_secret = u.totp_last = None
+            u.passkeys.clear()
     typer.echo("ok")
 
 

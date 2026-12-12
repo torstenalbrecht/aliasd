@@ -73,6 +73,11 @@ def login_submit(
         la.per_account.fail(email)
         return login_page(request, "E-Mail oder Passwort falsch.", email, status=401)
 
+    if user.passkeys and not user.totp_secret:
+        # a passkey is the second factor here; password alone must not bypass it
+        return login_page(request, "Für dieses Konto ist ein Passkey eingerichtet. Bitte „Mit Passkey anmelden“.",
+                          email, status=401)
+
     if user.totp_secret:
         if not totp:
             return login_page(request, None, email, need_totp=True)
@@ -91,8 +96,9 @@ def login_submit(
 # --- own profile -----------------------------------------------------------------------------
 
 @router.get("/me", response_class=HTMLResponse)
-def me_page(request: Request, user: User = Depends(current_user)):
-    return page(request, "me.html", user, local=get_settings().auth_mode == "local")
+def me_page(request: Request, setup: str = "", user: User = Depends(current_user)):
+    return page(request, "me.html", user, local=get_settings().auth_mode == "local",
+                need_2fa=setup == "2fa" and not user.totp_secret and not user.passkeys)
 
 
 @router.post("/me/password")
@@ -185,7 +191,8 @@ def users_reset(request: Request, uid: int, user: User = Depends(admin_user), s:
     pw = la.random_password()
     u.password_hash = la.hash_password(pw)  # also ends that user's sessions
     u.totp_secret = u.totp_last = None
-    return users_page_with(request, user, s, f"Neues Passwort für {u.email} (2FA zurückgesetzt):", pw)
+    u.passkeys.clear()
+    return users_page_with(request, user, s, f"Neues Passwort für {u.email} (2FA und Passkeys zurückgesetzt):", pw)
 
 
 @router.post("/users/{uid}/admin")

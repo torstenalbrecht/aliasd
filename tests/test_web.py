@@ -119,3 +119,47 @@ def test_cloudflare_access(world, client, monkeypatch):
     assert client.get("/", headers={"Cf-Access-Jwt-Assertion": token("t@owner.test", "other")}).status_code == 401
     assert client.get("/", headers={"Cf-Access-Jwt-Assertion": token("stranger@x.test")}).status_code == 403
 
+
+
+def test_security_headers(client):
+    r = client.get("/healthz")
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+    assert "frame-ancestors 'none'" in csp
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
+    assert client.get("/static/htmx.min.js").status_code == 200
+    assert "content-security-policy" not in client.get("/api/docs").headers  # Swagger UI needs its CDN
+
+
+def test_api_key_scopes_and_expiry(world, client):
+    from datetime import datetime, timedelta, timezone
+
+    from aliasd.models import ApiKey
+
+    with session_scope() as s:
+        u = s.get(User, world["user_id"])
+        bw = create_api_key(s, u, "bw", scopes="aliases:create")[1]
+        ro = create_api_key(s, u, "ro", scopes="aliases:read")[1]
+        old_key, old = create_api_key(s, u, "old", expires_days=1)
+        old_key.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    H = lambda k: {"Authorization": f"Bearer {k}"}  # noqa: E731
+
+    r = client.post("/api/v1/aliases", json={"domain": "alias.test"}, headers=H(bw))
+    assert r.status_code == 201
+    aid = r.json()["data"]["id"]
+    assert client.get("/api/v1/aliases", headers=H(bw)).status_code == 403          # cannot read
+    assert client.delete(f"/api/v1/aliases/{aid}", headers=H(bw)).status_code == 403  # cannot delete
+    assert client.post("/api/alias/random/new", headers={"Authentication": bw}).status_code == 201
+    assert client.get("/api/v1/domain-options", headers=H(bw)).status_code == 200   # Bitwarden-style clients
+
+    assert client.get("/api/v1/aliases", headers=H(ro)).status_code == 200
+    assert client.post("/api/v1/aliases", json={"domain": "alias.test"}, headers=H(ro)).status_code == 403
+
+    r = client.get("/api/v1/aliases", headers=H(old))
+    assert r.status_code == 401 and "expired" in r.text
+
+    with pytest.raises(Exception):
+        with session_scope() as s:
+            create_api_key(s, s.get(User, world["user_id"]), "x", scopes="aliases:create root")
+    with session_scope() as s:
+        assert {k.name: k.scopes for k in s.scalars(select(ApiKey))}["bw"] == "aliases:create"

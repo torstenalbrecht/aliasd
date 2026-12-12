@@ -40,7 +40,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-aliasd = ["web/templates/*.html", "words.txt", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+aliasd = ["web/templates/*.html", "web/static/*", "words.txt", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

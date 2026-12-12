@@ -23,11 +23,18 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_session
 from ..models import User
-from ..services import get_or_provision_user, user_for_api_key
+from ..services import get_or_provision_user
 
 
 class LoginRequired(Exception):
     pass
+
+
+class SecondFactorRequired(Exception):
+    """Admin without TOTP/passkey (ALIASD_REQUIRE_ADMIN_2FA): only /me is reachable."""
+
+
+_2FA_SETUP_PATHS = ("/me", "/logout", "/static/")
 
 
 # --- Cloudflare Access ----------------------------------------------------------
@@ -82,6 +89,9 @@ def current_user(request: Request, s: Session = Depends(get_session)) -> User:
         if user is None or not fresh or request.session.get("pwv") != (user.password_hash or "")[-16:]:
             request.session.pop("uid", None)
             raise LoginRequired()
+        if (st.require_admin_2fa and user.is_admin and not user.totp_secret and not user.passkeys
+                and not request.url.path.startswith(_2FA_SETUP_PATHS)):
+            raise SecondFactorRequired()
         return user
 
     if st.auth_mode == "dev":
@@ -113,16 +123,36 @@ def admin_user(user: User = Depends(current_user)) -> User:
     return user
 
 
-def api_user(request: Request, s: Session = Depends(get_session)) -> User:
+def _api_key(request: Request, s: Session):
+    from ..services import api_key_for
+
     h = request.headers
     raw = h.get("Authentication") or h.get("X-Api-Key") or ""
     auth = h.get("Authorization", "")
     if auth.lower().startswith("bearer "):
         raw = auth[7:]
-    user = user_for_api_key(s, raw)
-    if user is None:
-        raise HTTPException(401, "Invalid API key")
-    return user
+    k = api_key_for(s, raw)
+    if k is None:
+        raise HTTPException(401, "Invalid or expired API key")
+    return k
+
+
+def api_user(request: Request, s: Session = Depends(get_session)) -> User:
+    """Any valid key (used where every scope may read, e.g. user_info)."""
+    return _api_key(request, s).user
+
+
+def api_scope(*scopes: str):
+    """Dependency: the key must carry at least one of the given scopes."""
+    from ..services import key_allows
+
+    def dep(request: Request, s: Session = Depends(get_session)) -> User:
+        k = _api_key(request, s)
+        if not any(key_allows(k, sc) for sc in scopes):
+            raise HTTPException(403, f"API key lacks scope: {' or '.join(scopes)}")
+        return k.user
+
+    return dep
 
 
 # --- CSRF for the HTMX UI --------------------------------------------------------

@@ -24,6 +24,7 @@ def test_password_hash_and_rfc6238_vector():
 @pytest.fixture
 def local(monkeypatch):
     monkeypatch.setattr(get_settings(), "auth_mode", "local")
+    monkeypatch.setattr(get_settings(), "require_admin_2fa", False)
     monkeypatch.setattr(la, "per_account", la.Throttle(5, 900))
     monkeypatch.setattr(la, "per_ip", la.Throttle(20, 900))
     with session_scope() as s:

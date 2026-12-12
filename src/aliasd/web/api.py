@@ -24,7 +24,7 @@ from ..services import (
     site_from_text,
     usable_domains,
 )
-from .auth import api_user
+from .auth import api_scope, api_user
 
 router = APIRouter(prefix="/api")
 
@@ -70,13 +70,13 @@ class AliasUpdate(BaseModel):
 
 
 @router.get("/v1/aliases")
-def list_aliases(user: User = Depends(api_user), s: Session = Depends(get_session)):
+def list_aliases(user: User = Depends(api_scope("aliases:read")), s: Session = Depends(get_session)):
     rows = s.scalars(select(Alias).where(Alias.user_id == user.id).order_by(Alias.created_at.desc()))
     return {"data": [alias_json(a) for a in rows]}
 
 
 @router.post("/v1/aliases", status_code=201)
-def api_create_alias(body: AliasCreate, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def api_create_alias(body: AliasCreate, user: User = Depends(api_scope("aliases:create")), s: Session = Depends(get_session)):
     try:
         a = create_alias(
             s, user,
@@ -91,12 +91,12 @@ def api_create_alias(body: AliasCreate, user: User = Depends(api_user), s: Sessi
 
 
 @router.get("/v1/aliases/{alias_id}")
-def get_alias(alias_id: int, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def get_alias(alias_id: int, user: User = Depends(api_scope("aliases:read")), s: Session = Depends(get_session)):
     return {"data": alias_json(own_alias(s, user, alias_id))}
 
 
 @router.patch("/v1/aliases/{alias_id}")
-def update_alias(alias_id: int, body: AliasUpdate, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def update_alias(alias_id: int, body: AliasUpdate, user: User = Depends(api_scope("aliases:write")), s: Session = Depends(get_session)):
     a = own_alias(s, user, alias_id)
     if body.description is not None:
         a.note = body.description
@@ -108,7 +108,7 @@ def update_alias(alias_id: int, body: AliasUpdate, user: User = Depends(api_user
 
 
 @router.delete("/v1/aliases/{alias_id}", status_code=204)
-def api_delete_alias(alias_id: int, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def api_delete_alias(alias_id: int, user: User = Depends(api_scope("aliases:write")), s: Session = Depends(get_session)):
     delete_alias(s, own_alias(s, user, alias_id))
     return Response(status_code=204)
 
@@ -118,20 +118,20 @@ class ActiveBody(BaseModel):
 
 
 @router.post("/v1/active-aliases")
-def activate(body: ActiveBody, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def activate(body: ActiveBody, user: User = Depends(api_scope("aliases:write")), s: Session = Depends(get_session)):
     a = own_alias(s, user, body.id)
     a.enabled = True
     return {"data": alias_json(a)}
 
 
 @router.delete("/v1/active-aliases/{alias_id}", status_code=204)
-def deactivate(alias_id: int, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def deactivate(alias_id: int, user: User = Depends(api_scope("aliases:write")), s: Session = Depends(get_session)):
     own_alias(s, user, alias_id).enabled = False
     return Response(status_code=204)
 
 
 @router.get("/v1/domain-options")
-def domain_options(user: User = Depends(api_user), s: Session = Depends(get_session)):
+def domain_options(user: User = Depends(api_scope("aliases:read", "aliases:create")), s: Session = Depends(get_session)):
     doms = [d.domain for d in usable_domains(s, user)]
     return {"data": doms, "defaultAliasDomain": doms[0] if doms else None, "defaultAliasFormat": "random_words"}
 
@@ -142,7 +142,7 @@ class ContactCreate(BaseModel):
 
 
 @router.get("/v1/aliases/{alias_id}/contacts")
-def list_contacts(alias_id: int, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def list_contacts(alias_id: int, user: User = Depends(api_scope("contacts")), s: Session = Depends(get_session)):
     a = own_alias(s, user, alias_id)
     return {"data": [
         {"id": c.id, "email": c.website_email, "name": c.name, "reverse_alias": c.reply_email, "blocked": c.blocked}
@@ -151,7 +151,7 @@ def list_contacts(alias_id: int, user: User = Depends(api_user), s: Session = De
 
 
 @router.post("/v1/aliases/{alias_id}/contacts", status_code=201)
-def create_contact(alias_id: int, body: ContactCreate, user: User = Depends(api_user), s: Session = Depends(get_session)):
+def create_contact(alias_id: int, body: ContactCreate, user: User = Depends(api_scope("contacts")), s: Session = Depends(get_session)):
     """Create a reverse alias to start a new conversation from the alias."""
     a = own_alias(s, user, alias_id)
     if "@" not in norm(body.email):
@@ -184,7 +184,7 @@ def sl_alias(a: Alias) -> dict:
 def sl_random_new(
     body: SLRandom | None = None,
     hostname: str | None = Query(None),
-    user: User = Depends(api_user),
+    user: User = Depends(api_scope("aliases:create")),
     s: Session = Depends(get_session),
 ):
     note = (body.note if body else None) or (f"Erstellt für {hostname}" if hostname else None)

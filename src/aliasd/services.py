@@ -245,29 +245,67 @@ def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def create_api_key(s: Session, user: User, name: str) -> tuple[ApiKey, str]:
+API_SCOPES = {
+    "aliases:create": "Aliase anlegen",
+    "aliases:read": "Aliase lesen",
+    "aliases:write": "Aliase ändern, (de)aktivieren, löschen",
+    "contacts": "Kontakte und Reverse-Aliase",
+    "full": "Vollzugriff",
+}
+SCOPE_PRESETS = {
+    "bitwarden": ("Bitwarden / Passwortmanager (nur anlegen)", "aliases:create"),
+    "read": ("Nur lesen", "aliases:read"),
+    "manage": ("Aliase verwalten", "aliases:create aliases:read aliases:write contacts"),
+    "full": ("Vollzugriff", "full"),
+}
+
+
+def create_api_key(s: Session, user: User, name: str, scopes: str = "full",
+                   expires_days: int | None = None) -> tuple[ApiKey, str]:
+    from datetime import timedelta
+
+    bad = set(scopes.split()) - set(API_SCOPES)
+    if bad or not scopes.strip():
+        raise AliasError(f"Unbekannte Rechte: {', '.join(sorted(bad)) or '(leer)'}")
     raw = "ald_" + secrets.token_urlsafe(32)
-    k = ApiKey(user=user, name=name, key_hash=_hash(raw), prefix=raw[:10])
+    expires = datetime.now(timezone.utc) + timedelta(days=expires_days) if expires_days else None
+    k = ApiKey(user=user, name=name, key_hash=_hash(raw), prefix=raw[:10], scopes=scopes, expires_at=expires)
     s.add(k)
     s.flush()
     return k, raw
 
 
-def import_api_key(s: Session, user: User, name: str, raw: str) -> ApiKey:
-    """Keep an existing key (e.g. from SimpleLogin) valid."""
-    k = ApiKey(user=user, name=name, key_hash=_hash(raw), prefix=raw[:10])
-    s.add(k)
-    return k
-
-
-def user_for_api_key(s: Session, raw: str) -> User | None:
+def api_key_for(s: Session, raw: str) -> ApiKey | None:
+    """Valid (existing, not expired) key, or None. Updates last_used_at."""
     if not raw:
         return None
     k = s.scalar(select(ApiKey).where(ApiKey.key_hash == _hash(raw.strip())))
     if not k:
         return None
-    k.last_used_at = datetime.now(timezone.utc)
-    return k.user
+    now = datetime.now(timezone.utc)
+    exp = k.expires_at
+    if exp is not None and (exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)) <= now:
+        return None
+    k.last_used_at = now
+    return k
+
+
+def key_allows(k: ApiKey, scope: str) -> bool:
+    have = set((k.scopes or "full").split())
+    return "full" in have or scope in have
+
+
+def import_api_key(s: Session, user: User, name: str, raw: str) -> ApiKey:
+    """Keep an existing key (e.g. from SimpleLogin) valid. SimpleLogin's API in
+    aliasd only creates aliases and reads user info, so that is all it may do."""
+    k = ApiKey(user=user, name=name, key_hash=_hash(raw), prefix=raw[:10], scopes="aliases:create aliases:read")
+    s.add(k)
+    return k
+
+
+def user_for_api_key(s: Session, raw: str) -> User | None:
+    k = api_key_for(s, raw)
+    return k.user if k else None
 
 
 # --- users ------------------------------------------------------------------

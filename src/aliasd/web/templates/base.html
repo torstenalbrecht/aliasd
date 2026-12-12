@@ -4,8 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>aliasd{% block title %}{% endblock %}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
+  <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/passkey.js" defer></script>
   <style>
     :root { --pico-font-size: 95%; }
     nav { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1.5rem; }
@@ -41,14 +45,5 @@
   <div id="flash"></div>
   {% block content %}{% endblock %}
 </main>
-<script>
-  document.addEventListener("click", e => {
-    const el = e.target.closest("code.addr");
-    if (el) { navigator.clipboard.writeText(el.textContent.trim()); el.title = "kopiert"; }
-  });
-  document.body.addEventListener("htmx:afterRequest", e => {
-    if (e.detail.successful && e.detail.elt.matches("form[data-reset]")) e.detail.elt.reset();
-  });
-</script>
 </body>
 </html>
