@@ -22,7 +22,7 @@ def test_certbot_flow(tmp_path, monkeypatch):
 
     assert "erneuert" in certs.ensure_certificate(run=fake_run, reload=False)
     cmd = calls[0]
-    assert cmd[:2] == ["certbot", "certonly"] and "--dns-cloudflare" in cmd
+    assert cmd[:2] == ["certbot", "certonly"] and "--dns-cloudflare" in cmd and "--reuse-key" in cmd
     assert cmd[-4:] == ["-d", "mx01.example.com", "-d", "mail.example.com"]
     ini = tmp_path / "letsencrypt/cloudflare.ini"
     assert ini.read_text() == "dns_cloudflare_api_token = tok\n" and oct(ini.stat().st_mode)[-3:] == "600"

@@ -40,8 +40,11 @@ def run() -> None:
             next_dns = now + st.dns_reconcile_interval
         if st.cf_api_token and st.acme_email and now >= next_cert:
             try:
-                log.info(ensure_certificate())
+                msg = ensure_certificate()
+                log.info(msg)
                 next_cert = now + CERT_INTERVAL
+                if "erneuert" in msg and (st.dane or st.dnssec):
+                    run_once_dns()  # publish TLSA for the (new) certificate right away
             except Exception:
                 log.exception("certificate renewal failed, retry in 1h")
                 next_cert = now + 3600

@@ -117,6 +117,16 @@ def cmd_cert(quiet: bool = False):
         typer.echo(msg)
 
 
+@app.command("doctor")
+def cmd_doctor(offline: bool = typer.Option(False, help="skip DNS, blocklist and Cloudflare checks")):
+    """Check configuration, database, services, certificate, DNS, blocklists, Cloudflare."""
+    from .doctor import run
+
+    report = run(offline=offline)
+    typer.echo(report.render())
+    raise typer.Exit(1 if report.failed else 0)
+
+
 @app.command("worker")
 def cmd_worker():
     """Background jobs: DNS reconcile + certificate renewal."""

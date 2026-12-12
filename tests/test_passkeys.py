@@ -99,8 +99,6 @@ def test_passkey_rejections(local):
 
 
 def test_reset_2fa_removes_passkeys(local):
-    from aliasd.web import userauth  # noqa: F401  (route exists)
-
     c = client()
     login_pw(c)
     h = {"X-CSRF-Token": csrf_me(c)}

@@ -101,6 +101,12 @@ class Settings(BaseSettings):
     dmarc_policy: str = "quarantine"
     dmarc_rua: str = ""
     mta_sts_mode: Literal["none", "testing", "enforce"] = "testing"
+    # DNSSEC for every zone aliasd manages (Cloudflare signs; the DS record must be
+    # entered at the registrar unless Cloudflare is the registrar)
+    dnssec: bool = False
+    # DANE: TLSA "3 1 1" for _25._tcp.<hostname> from the live certificate.
+    # Only effective with a DNSSEC-signed zone; implies dnssec.
+    dane: bool = False
 
     # --- ACME (Let's Encrypt via Cloudflare DNS-01) --------------------------------
     acme_email: str = ""

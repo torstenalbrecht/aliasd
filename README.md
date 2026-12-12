@@ -75,6 +75,7 @@ aliasd dkim-dns [--generate]
 aliasd import-simplelogin --dsn … --alias-domain … [--apply]
 aliasd add-account | app-password | dns [--apply] | cert | worker
 aliasd import-stalwart | migrate-mail
+aliasd doctor [--offline]          # Selbsttest mit Hinweisen
 aliasd mail-config | wait-db
 aliasd serve-web | serve-smtp
 ```
@@ -83,7 +84,7 @@ aliasd serve-web | serve-smtp
 
 Generator → Benutzername → *Weitergeleiteter E-Mail-Alias*:
 
-- **addy.io**: Server-URL `https://alias.example.com`, API-Key aus der UI, Domain = Alias-Domain
+- **addy.io**: Server-URL `https://alias.example.com`, API-Key aus der UI (Recht „Bitwarden – nur anlegen“), Domain = Alias-Domain
 - **SimpleLogin**: Server-URL `https://alias.example.com`, API-Key (importierte SL-Keys funktionieren weiter)
 
 Bei Cloudflare Access: Bypass-Policy für `/api/*`.

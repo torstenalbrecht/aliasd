@@ -22,6 +22,7 @@ class FakeCF:
         self.tunnel = {"config": {"ingress": [{"hostname": "alias.example.com", "service": "http://localhost:8000"},
                                               {"service": "http_status:404"}]}}
         self.writes = 0
+        self.dnssec_status = {}
 
     def add(self, zone, **rec):
         self.n += 1
@@ -35,6 +36,12 @@ class FakeCF:
         if path == "/zones":
             name = q["name"]
             return ok([{"id": self.zones[name], "name": name}] if name in self.zones else [])
+        if m := re.fullmatch(r"/zones/([^/]+)/dnssec", path):
+            zid = m.group(1)
+            if req.method == "PATCH":
+                self.writes += 1
+                self.dnssec_status[zid] = "pending"
+            return ok({"status": self.dnssec_status.get(zid, "disabled"), "ds": f"{zid}. 3600 IN DS 2371 13 2 ABCDEF"})
         if m := re.fullmatch(r"/accounts/acc/cfd_tunnel/tun/configurations", path):
             if req.method == "PUT":
                 self.tunnel = json.loads(req.content)
@@ -148,3 +155,66 @@ def test_unmanaged_and_alias_only(cfg, fake):
 
 def test_mta_sts_policy(cfg):
     assert mta_sts_policy("x.test") == "version: STSv1\nmode: testing\nmx: mx01.example.com\nmax_age: 604800\n"
+
+
+def make_cert(tmp_path, self_signed: bool):
+    from datetime import datetime, timedelta, timezone
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    now = datetime.now(timezone.utc)
+    key = ec.generate_private_key(ec.SECP256R1())
+    ca_key = key if self_signed else ec.generate_private_key(ec.SECP256R1())
+    subj = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "mx01.example.com")])
+    issuer = subj if self_signed else x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Test CA E9")])
+    cert = (x509.CertificateBuilder().subject_name(subj).issuer_name(issuer).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now)
+            .not_valid_after(now + timedelta(days=90)).sign(ca_key, hashes.SHA256()))
+    p = tmp_path / "fullchain.pem"
+    p.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    spki = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    import hashlib
+
+    return p, hashlib.sha256(spki).hexdigest()
+
+
+def test_dane_tlsa_and_dnssec(cfg, fake, tmp_path, monkeypatch):
+    from aliasd.dns import tlsa_311
+
+    add_domain(domain="nullpointer.test", is_mail_domain=True)
+    cert, digest = make_cert(tmp_path, self_signed=False)
+    monkeypatch.setattr(cfg, "data_dir", str(tmp_path / "data"))
+    (tmp_path / "data" / "tls").mkdir(parents=True)
+    cert.rename(tmp_path / "data" / "tls" / "fullchain.pem")
+    monkeypatch.setattr(cfg, "dane", True)
+    assert tlsa_311() == digest
+
+    res = run(fake)
+    tlsa = fake.find("_25._tcp.mx01.example.com", "TLSA")
+    assert len(tlsa) == 1 and tlsa[0]["data"] == {"usage": 3, "selector": 1, "matching_type": 1, "certificate": digest}
+    # DNSSEC switched on for both zones, DS reported while pending
+    assert set(fake.dnssec_status.values()) == {"pending"} and len(fake.dnssec_status) == 2
+    sec = [r for r in res if r.domain == "DNSSEC"][0]
+    assert any("DS-Record beim Registrar" in e for e in sec.errors)
+
+    writes = fake.writes
+    for z in fake.dnssec_status:
+        fake.dnssec_status[z] = "active"
+    again = run(fake)
+    assert fake.writes == writes  # idempotent
+    assert not [r for r in again if r.domain == "DNSSEC"][0].errors
+
+
+def test_dane_skips_self_signed(cfg, fake, tmp_path, monkeypatch):
+    from aliasd.dns import tlsa_311
+
+    cert, _ = make_cert(tmp_path, self_signed=True)
+    assert tlsa_311(str(cert)) is None  # the temporary key would be replaced by Let's Encrypt
+    monkeypatch.setattr(cfg, "dane", True)
+    monkeypatch.setattr(cfg, "data_dir", str(tmp_path / "nothing"))
+    res = run(fake)
+    assert not fake.find("_25._tcp.mx01.example.com", "TLSA")
+    assert any("noch kein Let's-Encrypt" in e for e in res[0].errors)

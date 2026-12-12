@@ -27,6 +27,8 @@ def certbot_command() -> list[str]:
         "--dns-cloudflare-propagation-seconds", "30",
         "--config-dir", str(base / "config"), "--work-dir", str(base / "work"), "--logs-dir", str(base / "logs"),
         "--cert-name", CERT_NAME, "--keep-until-expiring", "--expand",
+        # same key on every renewal: the DANE TLSA record (3 1 1) stays valid
+        "--reuse-key",
         "--key-type", "ecdsa",
     ]
     if st.acme_staging:

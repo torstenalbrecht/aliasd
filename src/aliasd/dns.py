@@ -42,7 +42,7 @@ class Want:
 
     def body(self) -> dict:
         b = {"type": self.type, "name": self.name, "ttl": 1 if self.proxied else 3600}
-        if self.type == "SRV":
+        if self.type in ("SRV", "TLSA"):
             b["data"] = self.data
         else:
             b["content"] = self.content
@@ -134,10 +134,61 @@ def host_records() -> list[Want]:
     return w
 
 
+# --- DANE -----------------------------------------------------------------------------------
+
+def tlsa_311(cert_path: str | None = None) -> str | None:
+    """sha256 of the certificate's SubjectPublicKeyInfo (TLSA 3 1 1), or None
+    for a missing or self-signed certificate (that key will be replaced)."""
+    from pathlib import Path
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+
+    p = Path(cert_path or get_settings().tls_cert)
+    if not p.is_file():
+        return None
+    cert = x509.load_pem_x509_certificates(p.read_bytes())[0]
+    if cert.issuer == cert.subject:
+        return None
+    spki = cert.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    h = hashes.Hash(hashes.SHA256())
+    h.update(spki)
+    return h.finalize().hex()
+
+
+def tlsa_records() -> list[Want]:
+    st = get_settings()
+    digest = tlsa_311() if st.dane else None
+    if not digest:
+        return []
+    data = {"usage": 3, "selector": 1, "matching_type": 1, "certificate": digest}
+    return [Want("TLSA", f"_25._tcp.{st.hostname}", data=data)]
+
+
+def ensure_dnssec(cf: Cloudflare, zone: dict, res: Result, dry_run: bool) -> None:
+    """Turn on DNSSEC at Cloudflare and report the DS record for the registrar."""
+    try:
+        info = cf.dnssec(zone["id"])
+        status = info.get("status", "disabled")
+        if status == "disabled":
+            res.actions.append({"action": "create", "type": "DNSSEC", "name": zone["name"], "detail": "aktivieren"})
+            if dry_run:
+                return
+            info = cf.enable_dnssec(zone["id"])
+            status = info.get("status", "pending")
+        ds = info.get("ds") or ""
+        if status == "active":
+            res.actions.append({"action": "ok", "type": "DNSSEC", "name": zone["name"], "detail": "aktiv"})
+        else:
+            res.errors.append(f"DNSSEC {zone['name']}: Status {status} – DS-Record beim Registrar eintragen: {ds}")
+    except CloudflareError as e:
+        res.errors.append(f"DNSSEC {zone['name']}: {e}")
+
+
 def _same(w: Want, rec: dict) -> bool:
-    if w.type == "SRV":
+    if w.type in ("SRV", "TLSA"):
         data = rec.get("data") or {}
-        return all(str(data.get(k)) == str(v) for k, v in (w.data or {}).items())
+        return all(str(data.get(k)).lower() == str(v).lower() for k, v in (w.data or {}).items())
     if w.type == "TXT":
         same = txt_norm(rec.get("content", "")) == w.content
     else:
@@ -240,7 +291,25 @@ def reconcile_all(s: Session, cf: Cloudflare | None = None, dry_run: bool = Fals
     if not st.cf_api_token and cf is None:
         return []
     cf = cf or Cloudflare(st.cf_api_token)
-    results = [reconcile_wants(cf, "Mailserver-Hostnamen", host_records(), dry_run)]
-    for d in s.scalars(select(Domain).where(Domain.active, Domain.dns_managed).order_by(Domain.domain)):
+    host = reconcile_wants(cf, "Mailserver-Hostnamen", host_records() + tlsa_records(), dry_run)
+    if st.dane and not tlsa_311():
+        host.errors.append("DANE: noch kein Let's-Encrypt-Zertifikat, TLSA wird nach der Ausstellung gesetzt")
+    results = [host]
+    domains = list(s.scalars(select(Domain).where(Domain.active, Domain.dns_managed).order_by(Domain.domain)))
+    for d in domains:
         results.append(reconcile_domain(s, d, cf, dry_run))
+    if st.dnssec or st.dane:
+        sec = Result("DNSSEC")
+        zones = {}
+        for name in [st.hostname, *(d.domain for d in domains)]:
+            try:
+                z = cf.zone_for(name)
+            except CloudflareError as e:
+                sec.errors.append(f"{name}: {e}")
+                continue
+            if z:
+                zones[z["id"]] = z
+        for z in zones.values():
+            ensure_dnssec(cf, z, sec, dry_run)
+        results.append(sec)
     return results

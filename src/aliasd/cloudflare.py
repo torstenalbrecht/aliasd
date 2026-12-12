@@ -60,6 +60,14 @@ class Cloudflare:
     def delete(self, zone_id: str, rec_id: str) -> None:
         self._call("DELETE", f"/zones/{zone_id}/dns_records/{rec_id}")
 
+    # --- DNSSEC -------------------------------------------------------------------------
+
+    def dnssec(self, zone_id: str) -> dict:
+        return self._call("GET", f"/zones/{zone_id}/dnssec") or {}
+
+    def enable_dnssec(self, zone_id: str) -> dict:
+        return self._call("PATCH", f"/zones/{zone_id}/dnssec", json={"status": "active"}) or {}
+
     # --- tunnel ingress -------------------------------------------------------------
 
     def ensure_tunnel_hostnames(self, account_id: str, tunnel_id: str, hostnames: list[str], service: str) -> list[str]:
