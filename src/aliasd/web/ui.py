@@ -80,11 +80,13 @@ def aliases_create(
     domain: str = Form(...),
     local_part: str = Form(""),
     note: str = Form(""),
+    site: str = Form(""),
     user: User = Depends(current_user),
     s: Session = Depends(get_session),
 ):
     try:
-        a = create_alias(s, user, domain=domain, local_part=local_part or None, note=note or None)
+        a = create_alias(s, user, domain=domain, local_part=local_part or None, note=note or None,
+                         site=site or None)
     except AliasError as e:
         return flash(str(e))
     return page(request, "_alias_row.html", user, a=a, new=True)

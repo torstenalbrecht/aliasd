@@ -36,7 +36,11 @@ def fresh_db():
     from aliasd.db import get_engine, init_db
     from aliasd.models import Base
 
+    from sqlalchemy import text
+
     Base.metadata.drop_all(get_engine())
+    with get_engine().begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS alembic_version"))
     init_db()
     yield
 

@@ -17,9 +17,8 @@ app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, help="Se
 
 @app.command("init-db")
 def cmd_init_db():
-    """Create tables (idempotent)."""
-    init_db()
-    typer.echo("ok")
+    """Create or migrate the database schema (idempotent, runs on every start)."""
+    typer.echo(init_db())
 
 
 @app.command("add-domain")
@@ -232,7 +231,8 @@ def cmd_mail_config(
     """Write Postfix, Dovecot and rspamd configuration (all-in-one image)."""
     from .mailstack import apply_all
 
-    apply_all(postfix_dir, dovecot_dir, rspamd_dir)
+    status = apply_all(postfix_dir, dovecot_dir, rspamd_dir)
+    typer.echo(status)
     typer.echo("mail stack configured")
 
 

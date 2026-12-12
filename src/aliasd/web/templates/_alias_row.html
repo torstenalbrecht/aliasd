@@ -1,6 +1,6 @@
 <tr id="alias-{{ a.id }}" class="{% if not a.enabled %}disabled{% endif %} {% if new %}new{% endif %}">
   <td><code class="addr">{{ a.email }}</code></td>
-  <td>{{ a.note or "" }}</td>
+  <td>{{ a.note or "" }}{% if a.site %} <span class="muted">· {{ a.site }}</span>{% endif %}</td>
   <td class="muted">{{ a.mailboxes|map(attribute="email")|join(", ") }}</td>
   <td class="actions">
     <a href="/aliases/{{ a.id }}" role="button" class="outline secondary">Kontakte</a>

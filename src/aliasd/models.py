@@ -147,6 +147,7 @@ class Alias(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     name: Mapped[str | None] = mapped_column(String(200))  # display name on replies
     note: Mapped[str | None] = mapped_column(Text)
+    site: Mapped[str | None] = mapped_column(String(253))  # website the alias was made for
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="aliases")

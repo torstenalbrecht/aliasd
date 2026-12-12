@@ -137,7 +137,6 @@ Bitwarden-Requests nicht durch (die Keys schützen die API).
 
 ## Bewusst (noch) nicht drin
 
-- Alembic-Migrationen (aktuell `create_all`; vor dem ersten Schemawechsel einführen)
 - Benachrichtigung bei abgelehnten Antworten/Bounces per Mail (nur Protokoll)
 - Catch-all / Alias-on-the-fly, Subdomain-Aliase
 - Spam-Filter (rspamd vor Postfix bleibt sinnvoll)

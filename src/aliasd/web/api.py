@@ -15,7 +15,15 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_session
 from ..models import Alias, User
-from ..services import AliasError, create_alias, delete_alias, get_or_create_contact, norm, usable_domains
+from ..services import (
+    AliasError,
+    create_alias,
+    delete_alias,
+    get_or_create_contact,
+    norm,
+    site_from_text,
+    usable_domains,
+)
 from .auth import api_user
 
 router = APIRouter(prefix="/api")
@@ -33,6 +41,7 @@ def alias_json(a: Alias) -> dict:
         "active": a.enabled,
         "enabled": a.enabled,
         "mailboxes": [m.email for m in a.mailboxes],
+        "site": a.site,
         "created_at": a.created_at.isoformat() if a.created_at else None,
     }
 
@@ -51,6 +60,7 @@ class AliasCreate(BaseModel):
     description: str | None = None
     local_part: str | None = None
     format: str | None = None  # addy: random_characters|uuid|random_words|custom (ignored except custom)
+    site: str | None = None  # own extension: website the alias is for
 
 
 class AliasUpdate(BaseModel):
@@ -73,6 +83,7 @@ def api_create_alias(body: AliasCreate, user: User = Depends(api_user), s: Sessi
             domain=body.domain,
             local_part=body.local_part if body.format in (None, "custom") else None,
             note=body.description,
+            site=body.site or site_from_text(body.description),
         )
     except AliasError as e:
         raise HTTPException(422, str(e))
@@ -178,7 +189,7 @@ def sl_random_new(
 ):
     note = (body.note if body else None) or (f"Erstellt für {hostname}" if hostname else None)
     try:
-        a = create_alias(s, user, note=note)
+        a = create_alias(s, user, note=note, site=hostname or site_from_text(body.note if body else None))
     except AliasError as e:
         raise HTTPException(400, str(e))
     return sl_alias(a)

@@ -90,6 +90,21 @@ Bei Cloudflare Access: Bypass-Policy für `/api/*`.
 
 ## Entwicklung
 
+Schemaänderungen laufen über Alembic. `aliasd init-db` (bei jedem Containerstart) bringt die
+Datenbank auf den neuesten Stand und übernimmt auch Datenbanken aus Builds vor den Migrationen.
+Neue Migration nach einer Modelländerung:
+
+```bash
+ALIASD_DATABASE_URL=sqlite:////tmp/dev.db python - <<'PY'
+from alembic import command
+from aliasd.db import _alembic_config
+cfg = _alembic_config(); cfg.set_main_option("script_location", "src/aliasd/migrations")
+command.upgrade(cfg, "head"); command.revision(cfg, message="beschreibung", autogenerate=True)
+PY
+```
+
+`tests/test_migrations.py` schlägt fehl, wenn Modelle und Migrationen auseinanderlaufen.
+
 ```bash
 pip install -e '.[dev]'
 pytest                                   # SQLite

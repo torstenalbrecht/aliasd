@@ -40,6 +40,14 @@ Client :465/:587 ── Login (App-Passwort) ── rspamd (DKIM-Signatur) ─�
 - rspamd signiert **nur** authentifizierte Mails (`sign_local = false`), sonst könnte Docker-NAT
   externe Mail „lokal“ aussehen lassen.
 - GTUBE und hohe Spam-Scores werden schon beim SMTP-Dialog abgewiesen (kein Backscatter).
+- **Sendelimit pro Login** (`ALIASD_SEND_LIMIT_PER_HOUR`/`_PER_DAY`, Standard 200/1000): Ein
+  gestohlenes App-Passwort kann so keine Spamwelle über deine IP schicken. Darüber gibt es
+  `451 4.7.1 Ratelimit … exceeded`, Mailprogramme versuchen es später erneut. Eingehende Mail
+  ist nicht betroffen.
+- **Lesender DB-Benutzer** `aliasd_mta` für Postfix und Dovecot: nur `SELECT` auf die sechs
+  Tabellen, die sie brauchen. Benutzer, Passwort-Hashes der Weboberfläche und API-Keys sind für
+  sie unsichtbar. Wird beim Start angelegt (die gebündelte Postgres-Instanz erlaubt das); geht das
+  nicht, steht eine Warnung im Log und es wird der Haupt-Benutzer genutzt.
 
 ## Cloudflare
 

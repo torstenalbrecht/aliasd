@@ -38,7 +38,13 @@ class Settings(BaseSettings):
     dkim_selector: str = "dkim"
 
     # --- aliases ----------------------------------------------------------
-    random_alias_style: Literal["words", "uuid"] = "words"
+    random_alias_style: Literal["words", "uuid"] = "words"  # legacy, see alias_pattern
+    # Pattern for generated aliases. Placeholders: {site} {adj} {noun} {word}
+    # {randomN} (N lowercase letters/digits) {numN} (N digits) {uuid}.
+    # {site} = website the alias is for (Bitwarden, API, UI); without a site
+    # alias_pattern_no_site is used.  Example: "{site}.{random5}" -> cewe.hd6sm
+    alias_pattern: str = ""
+    alias_pattern_no_site: str = ""
 
     # --- auth -------------------------------------------------------------
     # local = users + passwords in aliasd itself (optional TOTP), no external IdP
@@ -73,6 +79,13 @@ class Settings(BaseSettings):
     # rspamd asks this resolver (RBLs block shared/public resolvers).
     # Default: the Unbound instance inside the all-in-one container. Empty = system resolver.
     rspamd_resolver: str = "127.0.0.1:5353"
+    # Read-only PostgreSQL role for Postfix/Dovecot lookups (created on start).
+    # Empty = they use the main database user.
+    mta_db_user: str = "aliasd_mta"
+    # Outgoing limit per authenticated login (stolen app password -> spam).
+    # Exceeding it = temporary reject (4xx); 0 disables a limit.
+    send_limit_per_hour: int = 200
+    send_limit_per_day: int = 1000
     spam_reject_score: float = 15
     spam_header_score: float = 6
     spam_greylist_score: float = 4
