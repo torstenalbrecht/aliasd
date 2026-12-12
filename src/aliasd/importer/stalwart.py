@@ -1,6 +1,7 @@
 """Import from Stalwart Mail Server.
 
-1. Accounts: read via Stalwart's management API (admin credentials).
+1. Accounts: read via Stalwart's management API (admin credentials or API
+   key). Works with v0.10 and older, v0.11-v0.15 and the newer JMAP API.
    Every `individual` principal becomes an account; its first e-mail is
    the primary address, further e-mails become account addresses.
    Domains are created as mail domains with dns_managed = False, so the
@@ -25,17 +26,38 @@ from ..models import Account, Domain, User
 from ..services import add_account_address, address_taken, create_account, norm
 
 
+class StalwartAPIError(RuntimeError):
+    pass
+
+
 class StalwartAPI:
-    def __init__(self, url: str, user: str, password: str, transport=None, verify=True):
-        self.http = httpx.Client(base_url=url.rstrip("/"), auth=(user, password), timeout=30,
+    """Reads domains and user accounts from Stalwart. Three API generations:
+
+    v0.10 and older  GET /api/domain, GET /api/principal?types=individual (names)
+    v0.11 - v0.15    domains are principals: GET /api/principal?types=domain|individual
+    newer            JMAP management API: POST /jmap/ with x:Domain / x:Account
+
+    The generation is detected on first use; everything is normalised to
+    domains = [name, ...] and individuals = [{name, description, emails, quota}, ...].
+    """
+
+    def __init__(self, url: str, user: str, password: str, transport=None, verify=True, token: str | None = None):
+        auth = None if token else (user, password)
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        self.http = httpx.Client(base_url=url.rstrip("/"), auth=auth, headers=headers, timeout=30,
                                  transport=transport, verify=verify)
+        self._generation: str | None = None
+
+    # --- REST (v0.10 - v0.15) -----------------------------------------------------------
 
     def _get(self, path: str, **params):
         r = self.http.get(path, params=params)
+        if r.status_code in (401, 403):
+            raise StalwartAPIError(f"{path}: HTTP {r.status_code} – Admin-Zugang prüfen")
         r.raise_for_status()
         data = r.json()
         if "error" in data and "data" not in data:
-            raise RuntimeError(f"Stalwart API {path}: {data['error']}")
+            raise StalwartAPIError(f"Stalwart API {path}: {data['error']}")
         return data["data"]
 
     def _paged(self, path: str, **params) -> list:
@@ -49,14 +71,93 @@ class StalwartAPI:
                 return items
             page += 1
 
+    # --- JMAP (newest) ----------------------------------------------------------------------
+
+    def _jmap_list(self, obj: str) -> list[dict]:
+        body = {
+            "using": ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"],
+            "methodCalls": [
+                [f"x:{obj}/query", {"filter": {}}, "q"],
+                [f"x:{obj}/get", {"#ids": {"resultOf": "q", "name": f"x:{obj}/query", "path": "/ids"}}, "g"],
+            ],
+        }
+        r = self.http.post("/jmap/", json=body)
+        if r.status_code in (401, 403):
+            raise StalwartAPIError(f"/jmap/: HTTP {r.status_code} – Admin-Zugang oder API-Key prüfen")
+        r.raise_for_status()
+        for name, args, _ in r.json().get("methodResponses", []):
+            if name == "error":
+                raise StalwartAPIError(f"JMAP x:{obj}: {args.get('type')} {args.get('description', '')}".strip())
+            if name == f"x:{obj}/get":
+                return args.get("list", [])
+        raise StalwartAPIError(f"JMAP x:{obj}/get: keine Antwort")
+
+    # --- detection ------------------------------------------------------------------------------
+
+    def _detect(self) -> str:
+        if self._generation:
+            return self._generation
+        tried = []
+        principal_items = None
+        try:
+            principal_items = self._paged("/api/principal", types="domain")
+            # v0.11+: domain principals are objects with type "domain"
+            if principal_items and all(isinstance(i, dict) and i.get("type") == "domain" for i in principal_items):
+                self._generation = "principal"
+                return self._generation
+        except (httpx.HTTPStatusError, ValueError) as e:
+            tried.append(f"/api/principal?types=domain: {e.__class__.__name__}")
+        try:
+            self._paged("/api/domain")
+            self._generation = "legacy"
+            return self._generation
+        except (httpx.HTTPStatusError, ValueError) as e:
+            tried.append(f"/api/domain: {e.__class__.__name__}")
+        if principal_items == []:  # v0.11+ without any domain yet
+            self._generation = "principal"
+            return self._generation
+        try:
+            self._jmap_list("Domain")
+            self._generation = "jmap"
+            return self._generation
+        except (httpx.HTTPStatusError, ValueError) as e:
+            tried.append(f"/jmap/: {e.__class__.__name__}")
+        raise StalwartAPIError("Keine bekannte Stalwart-API gefunden (" + "; ".join(tried) + ")")
+
+    @property
+    def generation(self) -> str:
+        return self._detect()
+
+    # --- normalised accessors -------------------------------------------------------------------
+
     def domains(self) -> list[str]:
-        out = []
-        for d in self._paged("/api/domain"):
-            out.append(d if isinstance(d, str) else d.get("name"))
+        gen = self._detect()
+        if gen == "jmap":
+            return [d["name"] for d in self._jmap_list("Domain") if d.get("name")]
+        items = self._paged("/api/principal", types="domain") if gen == "principal" else self._paged("/api/domain")
+        out = [d if isinstance(d, str) else d.get("name") for d in items]
         return [x for x in out if x]
 
     def individuals(self) -> list[dict]:
-        # v0.11+: ?types=individual returns full objects; older: names only
+        gen = self._detect()
+        if gen == "jmap":
+            names = {d["id"]: d["name"] for d in self._jmap_list("Domain") if d.get("id")}
+            out = []
+            for a in self._jmap_list("Account"):
+                if a.get("@type", "User") != "User":
+                    continue
+                emails = [a.get("emailAddress") or f"{a.get('name')}@{names.get(a.get('domainId'), '')}"]
+                for al in a.get("aliases") or []:
+                    if al.get("enable", True) and al.get("name") and names.get(al.get("domainId")):
+                        emails.append(f"{al['name']}@{names[al['domainId']]}")
+                out.append({
+                    "type": "individual",
+                    "name": a.get("name"),
+                    "description": a.get("description"),
+                    "emails": [e for e in emails if e and "@" in e and not e.endswith("@")],
+                    "quota": (a.get("quotas") or {}).get("maxDiskQuota") or 0,
+                })
+            return out
         items = self._paged("/api/principal", types="individual")
         out = []
         for it in items:

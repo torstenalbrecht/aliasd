@@ -261,14 +261,23 @@ def cmd_wait_db(timeout: int = 60):
 def cmd_import_stalwart(
     url: str = typer.Option(..., help="Stalwart admin URL, e.g. https://mail.example.com"),
     admin_user: str = typer.Option("admin"),
-    admin_password: str = typer.Option(..., prompt=True, hide_input=True),
+    admin_password: str = typer.Option(None, help="asked for if neither this nor --api-key is given"),
+    api_key: str = typer.Option(None, help="Stalwart API key (Bearer) instead of admin user/password"),
     owner: str = typer.Option(..., help="web login that will own the accounts"),
     dry_run: bool = typer.Option(True, "--dry-run/--apply"),
 ):
     """Create accounts + domains from Stalwart (domains with DNS automation OFF)."""
-    from .importer.stalwart import StalwartAPI, import_accounts
+    from .importer.stalwart import StalwartAPI, StalwartAPIError, import_accounts
 
-    stats = import_accounts(StalwartAPI(url, admin_user, admin_password), owner, dry_run=dry_run)
+    if not api_key and not admin_password:
+        admin_password = typer.prompt("Stalwart-Admin-Passwort", hide_input=True)
+    api = StalwartAPI(url, admin_user, admin_password or "", token=api_key)
+    try:
+        typer.echo(f"Stalwart-API: {api.generation}")
+        stats = import_accounts(api, owner, dry_run=dry_run)
+    except StalwartAPIError as e:
+        typer.echo(f"FEHLER: {e}", err=True)
+        raise typer.Exit(1)
     for k, v in stats.items():
         typer.echo(f"{k:>18}: {v}")
     typer.echo("DRY RUN – nichts geschrieben. Mit --apply übernehmen." if dry_run else "Import abgeschlossen.")
