@@ -72,8 +72,9 @@ class AliasHandler:
                 if s.scalar(select(DeletedAlias.id).where(DeletedAlias.email == rcpt)):
                     return DISABLED
                 return UNKNOWN
-        except Exception:
-            log.exception("processing %s failed", rcpt)
+        except Exception as e:
+            # reason on the same line: the traceback can get lost in container logs
+            log.error("processing %s failed: %s: %s", rcpt, type(e).__name__, e, exc_info=True)
             return TEMPFAIL
 
     # --- inbound: contact -> alias -> mailbox(es) --------------------------

@@ -2,6 +2,19 @@
 # aliasd all-in-one: Postfix + aliasd handler + web UI
 set -eu
 DATA=${ALIASD_DATA_DIR:-/data}
+
+# Container-internal wiring of the all-in-one image. Values from an .env
+# written for the split setup (host.docker.internal, 0.0.0.0) would break
+# mail delivery, so they are forced here.
+for pair in ALIASD_SMTP_LISTEN_HOST=127.0.0.1 ALIASD_SMTP_LISTEN_PORT=20381 \
+            ALIASD_RELAY_HOST=127.0.0.1 ALIASD_RELAY_PORT=10025; do
+  name=${pair%%=*}; want=${pair#*=}
+  eval "have=\${$name:-}"
+  if [ -n "$have" ] && [ "$have" != "$want" ]; then
+    echo "aliasd: WARNUNG: $name=$have aus .env ignoriert, im All-in-one-Image gilt $want (Zeile aus .env löschen)" >&2
+  fi
+  export "$name=$want"
+done
 mkdir -p "$DATA/tls"
 
 # DKIM key: generate on first start, keep in the data volume

@@ -159,3 +159,13 @@ def test_pgp_forward(world, outbox):
     armored = out.get_payload()[1].get_payload()
     dec = gpg.decrypt(armored, passphrase="pw")
     assert dec.ok and "geheim 42" in str(dec)
+
+
+def test_tempfail_logs_reason(world, caplog):
+    def broken_relay(*a):
+        raise ConnectionRefusedError(111, "Connection refused")
+
+    h = AliasHandler(sender=broken_relay, dnsfunc=dnsfunc)
+    with caplog.at_level("ERROR", logger="aliasd.smtp"):
+        assert h.process("a@b.example", world["alias"], make("a@b.example", world["alias"])).startswith("451")
+    assert "ConnectionRefusedError" in caplog.records[0].getMessage()
