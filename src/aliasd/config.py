@@ -81,6 +81,17 @@ class Settings(BaseSettings):
     # rspamd asks this resolver (RBLs block shared/public resolvers).
     # Default: the Unbound instance inside the all-in-one container. Empty = system resolver.
     rspamd_resolver: str = "127.0.0.1:5353"
+    # Outbound DANE: Postfix verifies TLSA records of receiving servers (enforced TLS
+    # with certificate check where published). Needs the container's Unbound as the
+    # system resolver; Docker names (db, redis, ...) are forwarded to Docker's DNS.
+    outbound_dane: bool = True
+    # extra container/host names Unbound forwards to Docker's DNS (comma separated);
+    # the hosts of ALIASD_DATABASE_URL and ALIASD_REDIS_HOST are always included
+    internal_hosts: str = ""
+    # Encrypt mail at rest (Dovecot mail_crypt, global EC key in DATA_DIR/mail-crypt).
+    # Protects disks, snapshots and backups - not a running, compromised server.
+    # LOSING THE KEY MEANS LOSING ALL ENCRYPTED MAIL: back it up separately.
+    mail_crypt: bool = False
     # Read-only PostgreSQL role for Postfix/Dovecot lookups (created on start).
     # Empty = they use the main database user.
     mta_db_user: str = "aliasd_mta"

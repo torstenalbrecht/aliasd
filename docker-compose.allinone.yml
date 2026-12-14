@@ -44,7 +44,7 @@ services:
       - "${MX_BIND_IP:-0.0.0.0}:993:993"
       - "127.0.0.1:8000:8000"
     volumes:
-      - ./data/aliasd:/data          # mailboxes (vmail/), dkim.key, tls/, letsencrypt/
+      - ./data/aliasd:/data          # mailboxes (vmail/), dkim.key, mail-crypt/, tls/, letsencrypt/
       - ./data/spool:/var/spool/postfix
     depends_on:
       db:

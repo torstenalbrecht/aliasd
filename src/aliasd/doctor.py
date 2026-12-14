@@ -118,7 +118,7 @@ class Doctor:
     # every group is isolated: one crash must not hide the other results
     def check(self) -> Report:
         groups = (("Konfiguration", self.config), ("Datenbank", self.database), ("Dienste", self.services),
-                  ("Zertifikat", self.certificate), ("DNS", self.dns), ("Blocklisten", self.blocklists),
+                  ("Zertifikat", self.certificate), ("Verschlüsselung", self.encryption), ("DNS", self.dns), ("Blocklisten", self.blocklists),
                   ("Cloudflare", self.cloudflare))
         for name, fn in groups:
             if name in ("DNS", "Cloudflare") and self.db_down:
@@ -232,6 +232,51 @@ class Doctor:
         top = ", ".join(f"{n}× {r}" for r, n in sorted(reasons.items(), key=lambda x: -x[1])[:2])
         add(g, "Warteschlange", OK if len(msgs) < 20 else WARN, f"{len(msgs)} Mails" + (f" ({top})" if top else ""),
             "`dc exec aliasd postqueue -p` zeigt die Gründe")
+
+    # --- encryption at rest / outbound DANE ------------------------------------------------
+
+    def encryption(self):
+        from sqlalchemy import select
+
+        from .db import session_scope
+        from .mailcrypt import count, maildir_of
+        from .mailstack import mail_crypt_dir
+        from .models import Account
+
+        g, add, st = "Verschlüsselung", self.r.add, self.st
+        if st.mail_crypt:
+            key = mail_crypt_dir() / "private.pem"
+            add(g, "Mail-Schlüssel", OK if key.exists() else FAIL, str(key),
+                "Container neu starten (`aliasd mail-config` legt den Schlüssel an)")
+            if not self.db_down:
+                with session_scope() as s:
+                    emails = list(s.scalars(select(Account.email)))
+                plain = sum(count(maildir_of(e))[1] for e in emails)
+                add(g, "Gespeicherte Mails", OK if plain == 0 else WARN,
+                    "alle verschlüsselt" if plain == 0 else f"{plain} noch unverschlüsselt",
+                    "`aliasd encrypt-mail` ausführen")
+        else:
+            add(g, "Mails auf der Platte", WARN, "unverschlüsselt",
+                "ALIASD_MAIL_CRYPT=true setzen, Schlüssel sichern, dann `aliasd encrypt-mail`")
+        if not st.outbound_dane:
+            add(g, "DANE ausgehend", SKIP, "ALIASD_OUTBOUND_DANE=false")
+            return
+        if os.environ.get("POSTFIX_RELAYHOST"):
+            add(g, "DANE ausgehend", SKIP, "Smarthost – der prüft selbst")
+            return
+        resolv = Path("/etc/resolv.conf")
+        if Path("/etc/supervisor/aliasd.conf").exists():
+            ours = resolv.exists() and "aliasd: unbound" in resolv.read_text()
+            add(g, "Validierender Resolver", OK if ours else FAIL, "Unbound" if ours else "Docker-DNS",
+                "Container neu starten – das Entrypoint stellt den Resolver um")
+        if self.offline:
+            return
+        try:
+            ok = (self.bl_resolver or Resolver("127.0.0.1:53")).validated("ietf.org", "A")
+            add(g, "DNSSEC-Validierung", OK if ok else FAIL, "aktiv" if ok else "keine AD-Antwort",
+                "Unbound-Log prüfen: `dc logs aliasd | grep unbound`")
+        except Exception as e:
+            add(g, "DNSSEC-Validierung", FAIL, f"{type(e).__name__}: {e}"[:120], "läuft Unbound?")
 
     # --- certificate --------------------------------------------------------------------------------
 

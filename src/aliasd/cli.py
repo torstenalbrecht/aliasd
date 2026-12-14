@@ -117,6 +117,32 @@ def cmd_cert(quiet: bool = False):
         typer.echo(msg)
 
 
+@app.command("encrypt-mail")
+def cmd_encrypt_mail(
+    account: str = typer.Option(None, help="only this account (default: all)"),
+    status_only: bool = typer.Option(False, "--status", help="only show how much is still unencrypted"),
+    keep_plain: bool = typer.Option(False, help="keep the unencrypted copy as Maildir.plain"),
+):
+    """Encrypt mail stored before ALIASD_MAIL_CRYPT was switched on (repeatable)."""
+    from .mailcrypt import encrypt_account, status
+    from .models import Account
+
+    with session_scope() as s:
+        emails = [norm(account)] if account else list(s.scalars(select(Account.email).order_by(Account.email)))
+    if status_only:
+        for email, total, plain in status(emails):
+            typer.echo(f"{email}: {total} Mails, {plain} unverschlüsselt")
+        return
+    failed = 0
+    for email in emails:
+        try:
+            typer.echo(f"{email}: {encrypt_account(email, keep_plain=keep_plain)}")
+        except RuntimeError as e:
+            failed += 1
+            typer.echo(f"{email}: FEHLER {e}", err=True)
+    raise typer.Exit(1 if failed else 0)
+
+
 @app.command("doctor")
 def cmd_doctor(offline: bool = typer.Option(False, help="skip DNS, blocklist and Cloudflare checks")):
     """Check configuration, database, services, certificate, DNS, blocklists, Cloudflare."""

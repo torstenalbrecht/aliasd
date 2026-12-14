@@ -1,7 +1,7 @@
 [project]
 name = "aliasd"
 version = "0.1.0"
-description = "Self-hosted e-mail alias service for Postfix (SimpleLogin replacement)"
+description = "Self-hosted e-mail alias service and mail server for Postfix (SimpleLogin and Stalwart replacement)"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.110",

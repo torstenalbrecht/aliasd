@@ -1,200 +1,251 @@
-# aliasd als kompletter Mailserver (Stalwart-Ersatz)
+# aliasd as a complete mail server (Stalwart replacement)
 
-Das All-in-one-Image (`docker-compose.allinone.yml`) macht aus aliasd einen
-vollständigen Mailserver: echte Postfächer, Aliase mit Reverse-Aliasen,
-Spamfilter, automatisches DNS und Zertifikate über Cloudflare.
+The all-in-one image (`docker-compose.allinone.yml`) turns aliasd into a complete mail server:
+real mailboxes, aliases with reverse aliases, spam filtering, automatic DNS and certificates
+via Cloudflare.
 
-## Bausteine
+## Components
 
-| Prozess | Aufgabe |
+| Process | Purpose |
 |---|---|
-| **Postfix** | MX (25), Submission 465/587, Routing per Adresse |
-| **Dovecot** | IMAPS 993, Postfachspeicher (Maildir unter `/data/vmail`), LMTP, Quota, Sieve |
-| **rspamd** | Spam-Bewertung (Ablehnen/Junk/Greylisting), SPF/DKIM/DMARC-Prüfung, DKIM-Signatur für Submission |
-| **aliasd smtp** | Aliase und Reverse-Aliase (wie bisher) |
-| **aliasd web** | UI und API, Autoconfig/Autodiscover, MTA-STS |
-| **aliasd worker** | Cloudflare-DNS-Abgleich (alle 15 min), Zertifikat erneuern (alle 12 h) |
-| PostgreSQL, Redis | eigene Container |
+| **Postfix** | MX (25), submission 465/587, per-address routing, DANE for outbound mail |
+| **Dovecot** | IMAPS 993, mail storage (Maildir under `/data/vmail`, optionally encrypted), LMTP, quota, Sieve |
+| **rspamd** | spam scoring (reject/junk/greylisting), SPF/DKIM/DMARC checks, DKIM signing for submission, send limits |
+| **Unbound** | local validating resolver: DNS blocklists for rspamd, DNSSEC for Postfix (DANE) |
+| **aliasd smtp** | aliases and reverse aliases |
+| **aliasd web** | UI and API, autoconfig/autodiscover, MTA-STS |
+| **aliasd worker** | Cloudflare DNS reconciliation (every 15 min), certificate renewal (every 12 h) |
+| PostgreSQL, Redis | separate containers |
 
 ### Routing
 
 ```
-eingehend :25 ── rspamd ── Postfix ─┬─ Konto / Zusatzadresse ──── LMTP ──▶ Dovecot (Sieve: Spam → Junk)
-                                    └─ Alias / ra+… / bounces+ ── aliasd ──▶ Postfach (lokales Konto oder extern)
-Client :465/:587 ── Login (App-Passwort) ── rspamd (DKIM-Signatur) ── Postfix ──▶ Internet
+inbound :25 ── rspamd ── Postfix ─┬─ account / extra address ──── LMTP ──▶ Dovecot (Sieve: spam → Junk)
+                                  └─ alias / ra+… / bounces+ ──── aliasd ──▶ mailbox (local account or external)
+client :465/:587 ── login (app password) ── rspamd (DKIM signature) ── Postfix ──▶ internet
 ```
 
-- Eine Domain kann **Postfächer und Aliase gleichzeitig** haben.
-- **Zusatzadressen** (info@, kontakt@) landen direkt im Konto und dürfen als Absender benutzt werden.
-- **Plus-Adressen** (`toddi+shop@`) funktionieren für Konten und Aliase.
-- **Senden als Alias** über Submission ist erlaubt (gleicher Besitzer). Antworten an Reverse-Aliase
-  aus einem lokalen Konto werden lokal per DKIM geprüft, das funktioniert auch vor der DNS-Propagation.
+- A domain can have **mailboxes and aliases at the same time**.
+- **Extra addresses** (info@, contact@) are delivered straight into an account and may be used as sender.
+- **Plus addresses** (`toddi+shop@`) work for accounts and aliases.
+- **Sending as an alias** via submission is allowed (same owner). Replies to reverse aliases from a
+  local account are DKIM-verified locally, so this works before DNS has propagated.
 
-### Sicherheit
+### Security
 
-- **Login für Mailclients nur mit App-Passwörtern** (pro Gerät, einzeln widerrufbar). In der DB liegt
-  nur der SHA-256-Hash, Dovecot prüft per SQL. Das Web-Login ist davon getrennt (lokal mit Passkey/TOTP, oder Cloudflare Access/OIDC).
-- Submission: Absender muss zum Login gehören (Konto, Zusatzadresse oder Alias desselben Besitzers).
-- Port 25: eigene Adressen als Absender werden abgewiesen (Spoofing), lokale Absender nur über Submission.
-- Die Client-IP wird aus ausgehenden Mails entfernt.
-- rspamd signiert **nur** authentifizierte Mails (`sign_local = false`), sonst könnte Docker-NAT
-  externe Mail „lokal“ aussehen lassen.
-- GTUBE und hohe Spam-Scores werden schon beim SMTP-Dialog abgewiesen (kein Backscatter).
-- **Sendelimit pro Login** (`ALIASD_SEND_LIMIT_PER_HOUR`/`_PER_DAY`, Standard 200/1000): Ein
-  gestohlenes App-Passwort kann so keine Spamwelle über deine IP schicken. Darüber gibt es
-  `451 4.7.1 Ratelimit … exceeded`, Mailprogramme versuchen es später erneut. Eingehende Mail
-  ist nicht betroffen.
-- **Lesender DB-Benutzer** `aliasd_mta` für Postfix und Dovecot: nur `SELECT` auf die sechs
-  Tabellen, die sie brauchen. Benutzer, Passwort-Hashes der Weboberfläche und API-Keys sind für
-  sie unsichtbar. Wird beim Start angelegt (die gebündelte Postgres-Instanz erlaubt das); geht das
-  nicht, steht eine Warnung im Log und es wird der Haupt-Benutzer genutzt.
+- **Mail clients log in with app passwords only** (one per device, revocable). The database only
+  stores the SHA-256 hash, Dovecot checks it via SQL. Web login is separate (local with
+  passkey/TOTP, or Cloudflare Access/OIDC).
+- Submission: the sender must belong to the login (account, extra address or alias of the same owner).
+- Port 25: own addresses as sender are rejected (spoofing); local senders only via submission.
+- The client IP is removed from outgoing mail.
+- rspamd signs **only** authenticated mail (`sign_local = false`); otherwise Docker NAT could make
+  external mail look local.
+- GTUBE and high spam scores are rejected during the SMTP dialogue (no backscatter).
+- **Send limit per login** (`ALIASD_SEND_LIMIT_PER_HOUR`/`_PER_DAY`, default 200/1000): a stolen
+  app password cannot push a spam wave through your IP. Above the limit clients get
+  `451 4.7.1 Ratelimit … exceeded` and retry later. Inbound mail is not affected.
+- **Read-only database user** `aliasd_mta` for Postfix and Dovecot: `SELECT` on the six tables they
+  need, nothing else. Users, web password hashes and API keys are invisible to them. Created on
+  start (the bundled Postgres allows that); if it is not possible, a warning is logged and the main
+  user is used.
 
-### Weboberfläche und API
+### Encryption
 
-- **Passkeys** (Touch ID, Windows Hello, YubiKey) unter „Mein Zugang“. Benutzerverifikation ist
-  Pflicht, der Passkey ersetzt also Passwort *und* zweiten Faktor. Wer einen Passkey, aber kein
-  TOTP hat, kann sich nicht mehr nur mit dem Passwort anmelden. Passkeys sind an den Host aus
-  `ALIASD_BASE_URL` gebunden: über `http://localhost:8001` (SSH-Tunnel) eingerichtete Passkeys
-  gelten nicht für `https://alias.example.com` und umgekehrt.
-- **Admins brauchen einen zweiten Faktor** (`ALIASD_REQUIRE_ADMIN_2FA`, Standard an). Ohne
-  TOTP/Passkey landet ein Admin nach dem Login auf der Einrichtungsseite. `aliasd set-password
-  --reset-2fa` setzt TOTP und Passkeys zurück, wenn das Gerät weg ist.
-- **API-Keys mit Rechten und Ablaufdatum**: „Bitwarden (nur anlegen)“, „Nur lesen“, „Verwalten“,
-  „Vollzugriff“. Ein Key aus dem Passwortmanager kann so keine Aliase löschen oder auflisten.
-  Aus SimpleLogin importierte Keys bekommen „anlegen + lesen“.
-- **Security-Header**: strikte CSP ohne Inline-Skripte (htmx und Pico liegen lokal unter
-  `/static`, kein CDN), `X-Frame-Options: DENY`, `nosniff`, Referrer-/Permissions-Policy,
-  HSTS bei HTTPS.
+| Where | How |
+|---|---|
+| Mail client ↔ server (465/587, IMAP 993) | TLS ≥ 1.2 required, login only over TLS. Let's Encrypt certificate with an ECDSA (P-256) key |
+| Other servers → your MX (25) | TLS ≥ 1.2 when the sender supports it. DANE (TLSA) and MTA-STS tell senders to insist on it |
+| Your server → other servers | **DANE**: if the receiving domain publishes TLSA records, TLS is enforced and the certificate is pinned; otherwise opportunistic TLS |
+| Stored mail | **mail_crypt** (optional, recommended): every message encrypted with AES-256-GCM, keys wrapped with a global EC key |
+| Forwarded mail to mailboxes with a PGP key | OpenPGP/MIME end-to-end |
+| Web passwords / app passwords / API keys | scrypt / SHA-256 hashes (app passwords and keys are random) |
+
+#### Outbound DANE
+
+On by default (`ALIASD_OUTBOUND_DANE=true`). Postfix runs with `smtp_tls_security_level = dane`
+and `smtp_dns_support_level = dnssec`: for every receiving domain with DNSSEC and TLSA records
+(Posteo, mailbox.org, web.de/GMX, many self-hosted servers) mail is only delivered over TLS to a
+certificate matching the TLSA record – a man in the middle can neither strip STARTTLS nor present
+a fake certificate. Domains without TLSA get opportunistic TLS as before.
+
+DANE needs DNSSEC-validated answers, so the container uses its own Unbound as system resolver
+(`/etc/resolv.conf` → `127.0.0.1`). Compose service names are not in public DNS: Unbound forwards
+the hosts of `ALIASD_DATABASE_URL` and `ALIASD_REDIS_HOST` (plus `ALIASD_INTERNAL_HOSTS`) to
+Docker's resolver. If your stack uses other container names inside the aliasd container, list
+them in `ALIASD_INTERNAL_HOSTS`. With `POSTFIX_RELAYHOST` the smarthost does the checking and DANE
+is not used.
+
+#### Encryption at rest (mail_crypt)
+
+```bash
+# .env
+ALIASD_MAIL_CRYPT=true
+```
+
+After the restart:
+
+1. **Back up the key right away**: `data/aliasd/mail-crypt/private.pem`. Without it, encrypted
+   mail cannot be read – there is no recovery. Keep the copy somewhere else than your mail backup
+   (password manager, offline medium).
+2. New mail is encrypted from now on. Encrypt existing mail:
+   ```bash
+   dc exec aliasd aliasd encrypt-mail --status   # how much is still plaintext
+   dc exec aliasd aliasd encrypt-mail            # all accounts (repeatable)
+   ```
+   Each mailbox is copied through Dovecot (UIDs stay the same, clients do not download everything
+   again), swapped in, mail that arrived meanwhile is synced over, and the plaintext copy is only
+   deleted when nothing is missing. Open IMAP sessions of the account are disconnected once.
+
+What it protects: stolen or decommissioned disks, snapshots, backups of `data/aliasd/vmail`
+(as long as the key is not in the same backup). What it does not protect: a compromised running
+server – Dovecot has to be able to read the mail. For that, use PGP for the mailboxes that need it.
+
+### Web UI and API
+
+- **Passkeys** (Touch ID, Windows Hello, YubiKey) under "Mein Zugang". User verification is required,
+  so a passkey replaces password *and* second factor. Users with a passkey but no TOTP can no longer
+  log in with the password alone. Passkeys are bound to the host in `ALIASD_BASE_URL`: passkeys
+  created via `http://localhost:8001` (SSH tunnel) do not work for `https://alias.example.com` and
+  vice versa.
+- **Admins need a second factor** (`ALIASD_REQUIRE_ADMIN_2FA`, on by default). Without TOTP or a
+  passkey an admin lands on the setup page after login. `aliasd set-password --reset-2fa` resets
+  TOTP and passkeys when the device is lost.
+- **API keys with permissions and expiry**: "Bitwarden (create only)", "read only", "manage",
+  "full access". A key in a password manager cannot list or delete aliases. Keys imported from
+  SimpleLogin get "create + read".
+- **Security headers**: strict CSP without inline scripts (htmx and Pico are served locally from
+  `/static`, no CDN), `X-Frame-Options: DENY`, `nosniff`, Referrer/Permissions-Policy, HSTS over HTTPS.
 
 ## Cloudflare
 
-### API-Token
+### API token
 
-Cloudflare-Dashboard → My Profile → API Tokens → Create Token (Custom):
+Cloudflare dashboard → My Profile → API Tokens → Create Token (Custom):
 
-| Berechtigung | Wofür |
+| Permission | Used for |
 |---|---|
-| Zone → Zone → Read | Zonen finden |
-| Zone → DNS → Edit | Records setzen, ACME DNS-01 |
-| Account → Cloudflare Tunnel → Edit | nur wenn `ALIASD_CF_TUNNEL_ID` gesetzt ist |
+| Zone → Zone → Read | finding zones |
+| Zone → DNS → Edit | records, ACME DNS-01, DNSSEC |
+| Account → Cloudflare Tunnel → Edit | only if `ALIASD_CF_TUNNEL_ID` is set |
 
-Zone Resources: alle Zonen, auf denen Maildomains oder der MX-Hostname liegen.
+Zone resources: all zones that hold mail domains or the MX hostname.
 
-### Was automatisch gesetzt wird
+### What is managed automatically
 
-Für jede aktive Domain mit „DNS automatisch“:
+For every active domain with "DNS automatisch" (automatic DNS):
 
-| Record | Verhalten |
+| Record | Behaviour |
 |---|---|
-| `MX @ → ALIASD_HOSTNAME` | **ersetzt** vorhandene MX-Records (das ist die Umstellung!) |
-| `TXT @ v=spf1 …` | vorhandenes SPF bekommt `mx` dazu, Includes bleiben erhalten; ohne SPF wird `v=spf1 mx -all` angelegt |
-| `TXT dkim._domainkey` | DKIM-Schlüssel (ein Schlüssel für alle Domains) |
-| `TXT _dmarc` | nur wenn noch keiner existiert, eine vorhandene `p=reject`-Policy bleibt |
-| `SRV _submissions/_submission/_imaps` | nur bei Postfach-Domains (RFC 6186) |
-| `CNAME autoconfig/autodiscover/mta-sts` → Tunnel | mit Tunnel; Ingress-Regeln werden im Tunnel ergänzt, der Catch-all bleibt |
-| `TXT _mta-sts` | mit Tunnel und `ALIASD_MTA_STS_MODE` ≠ none |
+| `MX @ → ALIASD_HOSTNAME` | **replaces** existing MX records (this is the switch-over!) |
+| `TXT @ v=spf1 …` | existing SPF gets `mx` added, includes are kept; without SPF, `v=spf1 mx -all` is created |
+| `TXT dkim._domainkey` | DKIM key (one key for all domains) |
+| `TXT _dmarc` | only if none exists; an existing `p=reject` policy stays |
+| `SRV _submissions/_submission/_imaps` | mailbox domains only (RFC 6186) |
+| `CNAME autoconfig/autodiscover/mta-sts` → tunnel | with a tunnel; ingress rules are added to the tunnel, the catch-all stays |
+| `TXT _mta-sts` | with a tunnel and `ALIASD_MTA_STS_MODE` ≠ none |
 
-Global werden `A`/`AAAA` für den MX-Hostnamen aus `ALIASD_PUBLIC_IPV4/6` gesetzt, nicht proxied.
-Fremde Records (Verifizierungen, andere TXT) bleiben unangetastet. Alles, was aliasd anlegt,
-trägt den Kommentar „managed by aliasd“.
+Globally, `A`/`AAAA` for the MX hostname are set from `ALIASD_PUBLIC_IPV4/6` (not proxied), plus
+the TLSA record with `ALIASD_DANE`. Foreign records (verifications, other TXT) are left alone.
+Everything aliasd creates carries the comment "managed by aliasd".
 
-Plan ansehen ohne Änderung: `aliasd dns`. Anwenden: `aliasd dns --apply`. In der UI geht das
-unter Domains → „DNS-Plan anzeigen“.
+Show the plan without changes: `aliasd dns`. Apply: `aliasd dns --apply`. In the UI: Domains →
+"DNS-Plan anzeigen".
 
-**Manuell bleibt:** der **PTR-Record** der Server-IP bei Hetzner (auf `ALIASD_HOSTNAME`), sonst
-landet ausgehende Mail bei vielen Providern im Spam.
+**Still manual:** the **PTR record** of the server IP at Hetzner (pointing to `ALIASD_HOSTNAME`);
+without it, many providers put your outgoing mail into spam.
 
-### Zertifikat
+### Certificate
 
-Let's Encrypt per DNS-01 über denselben Token, für `ALIASD_HOSTNAME` + `ALIASD_MAIL_HOSTNAMES`.
-Dazu muss kein Port 80 offen sein. Erste Ausstellung beim Containerstart, Erneuerung durch
-den Worker; Postfix und Dovecot werden danach neu geladen. Bis zur ersten Ausstellung läuft
-ein selbstsigniertes Zertifikat. Zum Testen `ALIASD_ACME_STAGING=true` setzen (eigenes Limit).
-Erneuert wird mit `--reuse-key`: Der Schlüssel bleibt gleich, damit der TLSA-Record gültig bleibt.
+Let's Encrypt via DNS-01 with the same token, for `ALIASD_HOSTNAME` + `ALIASD_MAIL_HOSTNAMES`. No
+port 80 needed. First issuance on container start, renewal by the worker; Postfix and Dovecot are
+reloaded afterwards. Until the first issuance a self-signed certificate is used. For testing set
+`ALIASD_ACME_STAGING=true` (separate rate limit). Renewals use `--reuse-key`: the key stays the
+same, so the TLSA record stays valid.
 
-### DNSSEC und DANE
+### DNSSEC and inbound DANE
 
-DANE sagt anderen Mailservern per DNS, welches Zertifikat dein MX hat. Wer DANE prüft (Posteo,
-mailbox.org, web.de/GMX, viele Postfix-Server), stellt dann nur noch verschlüsselt und nur an
-diesen Schlüssel zu – ein Angreifer kann weder STARTTLS abschalten noch ein falsches Zertifikat
-unterschieben. Voraussetzung ist eine DNSSEC-signierte Zone.
+Inbound DANE tells other mail servers via DNS which certificate your MX has. Servers that check
+DANE then deliver only encrypted and only to that key – an attacker can neither strip STARTTLS
+nor present a fake certificate. It requires a DNSSEC-signed zone.
 
-1. `ALIASD_DNSSEC=true`, Container neu starten. aliasd schaltet DNSSEC bei Cloudflare für jede
-   verwaltete Zone ein; `aliasd dns` zeigt pro Zone den **DS-Record**.
-2. DS-Record beim Registrar eintragen (entfällt, wenn Cloudflare der Registrar ist). Warten, bis
-   `aliasd dns` keinen Hinweis mehr zeigt bzw. `aliasd doctor` „DNSSEC active“ meldet.
-3. `ALIASD_DANE=true`, Container neu starten. Sobald ein Let's-Encrypt-Zertifikat da ist, legt
-   aliasd `_25._tcp.<ALIASD_HOSTNAME> TLSA 3 1 1 <sha256 des Schlüssels>` an und hält ihn aktuell.
+1. `ALIASD_DNSSEC=true`, restart the container. aliasd enables DNSSEC at Cloudflare for every
+   managed zone; `aliasd dns` shows the **DS record** per zone.
+2. Enter the DS record at your registrar (not needed if Cloudflare is the registrar). Wait until
+   `aliasd dns` shows no hint any more, or `aliasd doctor` reports DNSSEC "active".
+3. `ALIASD_DANE=true`, restart the container. As soon as a Let's Encrypt certificate exists,
+   aliasd publishes `_25._tcp.<ALIASD_HOSTNAME> TLSA 3 1 1 <sha256 of the key>` and keeps it current.
 
-Nicht in umgekehrter Reihenfolge: Ein TLSA-Record, der nicht zum Zertifikat passt, macht den
-Server für DANE-Absender unerreichbar. Deshalb gibt es keinen TLSA für selbstsignierte
-Übergangszertifikate. Prüfen lässt sich das von außen z. B. mit
-`https://dane.sys4.de/smtp/<domain>`.
-
-## Selbsttest: `aliasd doctor`
-
-```
-dc exec aliasd aliasd doctor            # alles
-dc exec aliasd aliasd doctor --offline  # ohne DNS, Blocklisten, Cloudflare
-```
-
-Prüft Konfiguration (Secret, DKIM-Pfad, Altlasten wie `RELAY_HOST`, `MX_BIND_IP` vs.
-`PUBLIC_IPV4`), Datenbank (Schema-Stand, Admins ohne zweiten Faktor, API-Keys mit Vollzugriff),
-Dienste und Warteschlange (mit häufigstem Grund), Zertifikat (Aussteller, Laufzeit, Hostnamen),
-DNS je Domain (A, PTR, MX, SPF, DKIM gegen den echten Schlüssel, DMARC, TLSA, DNSSEC),
-Blocklisten über den eigenen Resolver und Cloudflare (Token, Zonen, DNSSEC, Tunnel). Jede
-Warnung und jeder Fehler hat einen Hinweis, was zu tun ist. Exit-Code 1 bei Fehlern – lässt
-sich also auch als Cronjob oder in einem Monitoring nutzen.
+Never the other way round: a TLSA record that does not match the certificate makes your server
+unreachable for DANE senders. That is also why there is no TLSA record for the temporary
+self-signed certificate. External check: `https://dane.sys4.de/smtp/<domain>`.
 
 ### Cloudflare Access (optional)
 
-Mit `ALIASD_AUTH_MODE=local` ist Access nicht nötig. Wer es trotzdem davor setzt (z. B. mit
-Einmalcode per Mail als zusätzliche Hürde): Die Hostnamen `autoconfig.*`, `autodiscover.*` und `mta-sts.*` **nicht** hinter Access legen,
-Mailclients und fremde Mailserver müssen sie ohne Login erreichen. Die Access-Application
-gilt nur für den UI-Hostnamen (plus die Bypass-Regel für `/api/*`).
+With `ALIASD_AUTH_MODE=local`, Access is not needed. If you put it in front anyway (e.g. with a
+one-time code by e-mail as an extra hurdle): do **not** put the hostnames `autoconfig.*`,
+`autodiscover.*` and `mta-sts.*` behind Access – mail clients and other mail servers must reach
+them without login. The Access application only covers the UI hostname (plus the bypass rule for
+`/api/*`).
 
-## Umstieg von Stalwart
+## Self-test: `aliasd doctor`
 
-Voraussetzung: aliasd läuft auf **eigener IP** (`MX_BIND_IP`) neben Stalwart oder auf einem anderen Server.
+```
+dc exec aliasd aliasd doctor            # everything
+dc exec aliasd aliasd doctor --offline  # without DNS, blocklists, Cloudflare
+```
+
+Checks configuration (secret, DKIM path, leftovers such as `RELAY_HOST`, `MX_BIND_IP` vs.
+`PUBLIC_IPV4`), database (schema revision, admins without a second factor, full-access API keys),
+services and mail queue (with the most common reason), encryption (mail key, plaintext mail left,
+validating resolver for DANE), certificate (issuer, lifetime, hostnames), DNS per domain (A, PTR,
+MX, SPF, DKIM against the actual key, DMARC, TLSA, DNSSEC), blocklists through the local resolver
+and Cloudflare (token, zones, DNSSEC, tunnel). Every warning and error comes with a hint (in
+German). Exit code 1 on errors, so it also works as a cron job or monitoring check.
+
+## Moving from Stalwart
+
+Prerequisite: aliasd runs on **its own IP** (`MX_BIND_IP`) next to Stalwart, or on another server.
 
 ```bash
 C="docker compose -f docker-compose.allinone.yml exec aliasd aliasd"
 
-# 1. Konten + Domains übernehmen (Domains kommen mit DNS-Automatik AUS)
-$C import-stalwart --url https://mail.alter-server.de --owner du@deine-login-adresse.de            # Probelauf
-$C import-stalwart --url https://mail.alter-server.de --owner du@deine-login-adresse.de --apply
+# 1. Take over accounts + domains (domains arrive with automatic DNS OFF)
+$C import-stalwart --url https://mail.old-server.example --owner you@your-login.example            # dry run
+$C import-stalwart --url https://mail.old-server.example --owner you@your-login.example --apply
 
-# 2. Mails kopieren (wiederholbar; kopiert beim zweiten Mal nur Neues)
-#    Datei: konto,passwort_auf_stalwart[,stalwart_login]
-$C migrate-mail --host mail.alter-server.de --csv /data/stalwart-accounts.csv
-#    oder mit Stalwart-Master-User statt Einzelpasswörtern:
+# 2. Copy mail (repeatable; the second run only copies what is new)
+#    file lines: account,password_on_stalwart[,stalwart_login]
+$C migrate-mail --host mail.old-server.example --csv /data/stalwart-accounts.csv
+#    or with a Stalwart master user instead of individual passwords:
 #    $C migrate-mail --host … --account toddi@… --master-user master --source-password <secret>
 
-# 3. App-Passwörter in der UI anlegen, Clients testweise auf den neuen Server stellen
-#    (z. B. über ALIASD_MAIL_HOSTNAMES=mail2.… oder direkt den MX-Hostnamen)
+# 3. Create app passwords in the UI, point clients at the new server for testing
+#    (e.g. via ALIASD_MAIL_HOSTNAMES=mail2.… or the MX hostname directly)
 
-# 4. Umschalten: in der UI pro Domain „DNS automatisch“ an → MX zeigt auf aliasd
-#    (oder: aliasd dns zeigt den Plan, aliasd dns --apply)
+# 4. Switch over: in the UI enable "DNS automatisch" per domain → MX points to aliasd
+#    (or: aliasd dns shows the plan, aliasd dns --apply)
 
-# 5. Ein paar Stunden später (MX-TTL) Mails ein letztes Mal nachziehen, Stalwart abschalten
-$C migrate-mail --host mail.alter-server.de --csv /data/stalwart-accounts.csv
+# 5. A few hours later (MX TTL) copy mail one last time, switch Stalwart off
+$C migrate-mail --host mail.old-server.example --csv /data/stalwart-accounts.csv
 rm data/aliasd/stalwart-accounts.csv
 ```
 
-Nicht übernommen werden Passwörter (Clients bekommen App-Passwörter), Sieve-Filter,
-Mailinglisten/Gruppen und Stalwarts DKIM-Schlüssel (aliasd setzt seinen eigenen per DNS).
+Stalwart's API generations are detected automatically (legacy `/api/domain`, principals in
+v0.11+, JMAP management API). Not migrated: passwords (clients get app passwords), Sieve filters,
+mailing lists/groups and Stalwart's DKIM key (aliasd publishes its own via DNS). With
+`ALIASD_MAIL_CRYPT=true`, migrated mail is stored encrypted right away.
 
 ## Backups
 
-Alles Wichtige liegt in `data/` (Postfächer in `data/aliasd/vmail`, Schlüssel, Zertifikate) und
-in der Datenbank → passt zu deinem age+rclone-Backup:
-`docker compose exec db pg_dump -U aliasd aliasd | age … ` plus `data/aliasd`.
+Everything important is in `data/` (mailboxes in `data/aliasd/vmail`, keys, certificates) and in
+the database, e.g. `docker compose exec db pg_dump -U aliasd aliasd | age …` plus `data/aliasd`.
+With mail_crypt, back up `data/aliasd/mail-crypt/` **separately** from the mailboxes – a backup
+that contains both is only as safe as an unencrypted one.
 
-## Bewusst nicht enthalten
+## Deliberately not included
 
-- Webmail (lässt sich als eigener Container gegen IMAP/Submission danebenstellen)
-- Spam-Lernen aus dem Junk-Ordner (imapsieve → `rspamc learn_spam`), naheliegende Erweiterung
-- ManageSieve (Filter vom Client aus bearbeiten), POP3, JMAP, CalDAV/CardDAV
-- TLS-RPT-Auswertung, DMARC-Reports
-- Alembic-Migrationen: Das Schema hat neue Spalten bekommen. Wer schon eine aliasd-DB hat,
-  braucht ein frisches `init-db` oder ALTER TABLE (bisher war nichts produktiv)
+- Webmail (can run as a separate container against IMAP/submission)
+- Spam learning from the Junk folder (imapsieve → `rspamc learn_spam`), an obvious extension
+- ManageSieve (editing filters from the client), POP3, JMAP, CalDAV/CardDAV
+- TLS-RPT and DMARC report processing

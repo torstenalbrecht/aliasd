@@ -51,6 +51,13 @@ fi
 
 case "${1:-run}" in
   run)
+    # keep Docker's resolver config: Unbound forwards compose names (db, redis) to it
+    # (Unbound is not running yet, so the setup below must use Docker's resolver)
+    if grep -q "aliasd: unbound" /etc/resolv.conf 2>/dev/null; then
+      cat /etc/resolv.conf.docker > /etc/resolv.conf
+    else
+      cp /etc/resolv.conf /etc/resolv.conf.docker
+    fi
     aliasd wait-db
     aliasd init-db
     if [ -n "${ALIASD_CF_API_TOKEN:-}" ] && [ -n "${ALIASD_ACME_EMAIL:-}" ]; then
@@ -68,6 +75,19 @@ case "${1:-run}" in
     postfix check
     echo "aliasd: DKIM DNS record:"
     aliasd dkim-dns || true
+    if [ "${ALIASD_OUTBOUND_DANE:-true}" = "true" ]; then
+      # From here on the container resolves through Unbound (validating, for DANE).
+      # Unbound starts first under supervisord; compose names go to Docker's DNS.
+      {
+        echo "# aliasd: unbound (Docker's original: /etc/resolv.conf.docker)"
+        echo "nameserver 127.0.0.1"
+        grep '^search' /etc/resolv.conf.docker || true
+        echo "options edns0 trust-ad ndots:0 timeout:2 attempts:3"
+      } > /etc/resolv.conf.aliasd
+      cat /etc/resolv.conf.aliasd > /etc/resolv.conf
+    elif grep -q "aliasd: unbound" /etc/resolv.conf 2>/dev/null; then
+      cat /etc/resolv.conf.docker > /etc/resolv.conf
+    fi
     exec supervisord -c /etc/supervisor/aliasd.conf
     ;;
   *)

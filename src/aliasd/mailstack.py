@@ -17,6 +17,7 @@ Extra env for Postfix (not part of Settings, container-only):
   POSTFIX_INET_PROTOCOLS, POSTFIX_SPF_CHECK (rspamd checks SPF anyway)
 """
 
+import logging
 import os
 import subprocess
 from pathlib import Path
@@ -235,6 +236,10 @@ def postfix_main(postfix_dir: Path) -> dict[str, str]:
         "maillog_file": "/dev/stdout",
         "relayhost": os.environ.get("POSTFIX_RELAYHOST", ""),
     }
+    if st.outbound_dane and not conf["relayhost"]:
+        # DANE (RFC 7672): TLSA published -> TLS enforced and certificate pinned;
+        # no TLSA -> opportunistic as before. Requires a validating resolver (Unbound).
+        conf.update({"smtp_dns_support_level": "dnssec", "smtp_tls_security_level": "dane"})
     if os.environ.get("POSTFIX_RELAYHOST_AUTH"):
         conf.update({
             "smtp_sasl_auth_enable": "yes",
@@ -371,7 +376,7 @@ mail_uid = {VMAIL_UID}
 mail_gid = {VMAIL_UID}
 first_valid_uid = {VMAIL_UID}
 last_valid_uid = {VMAIL_UID}
-mail_plugins = $mail_plugins quota
+mail_plugins = $mail_plugins quota{" mail_crypt" if st.mail_crypt else ""}
 
 namespace inbox {{
   inbox = yes
@@ -456,7 +461,7 @@ plugin {{
   quota_vsizes = yes
   quota_rule = *:storage=10G
   quota_grace = 10%%
-  sieve = file:~/sieve;active=~/.dovecot.sieve
+{mail_crypt_plugin()}  sieve = file:~/sieve;active=~/.dovecot.sieve
   sieve_before = {dovecot_dir}/sieve/spam-to-junk.sieve
 }}
 """.replace("%%", "%")
@@ -471,7 +476,48 @@ if header :is "X-Spam" "Yes" {
 """
 
 
+def mail_crypt_dir() -> Path:
+    return Path(get_settings().data_dir) / "mail-crypt"
+
+
+def mail_crypt_plugin() -> str:
+    if not get_settings().mail_crypt:
+        return ""
+    d = mail_crypt_dir()
+    return (f"  mail_crypt_global_private_key = <{d}/private.pem\n"
+            f"  mail_crypt_global_public_key = <{d}/public.pem\n"
+            "  mail_crypt_save_version = 2\n")
+
+
+def ensure_mail_crypt_key() -> bool:
+    """Create the global EC key (P-256) once. Returns True if it was created."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    d = mail_crypt_dir()
+    priv, pub = d / "private.pem", d / "public.pem"
+    if priv.exists():
+        if not pub.exists():
+            key = serialization.load_pem_private_key(priv.read_bytes(), None)
+            pub.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,
+                                                          serialization.PublicFormat.SubjectPublicKeyInfo))
+        return False
+    d.mkdir(parents=True, exist_ok=True)
+    os.chmod(d, 0o700)
+    key = ec.generate_private_key(ec.SECP256R1())
+    fd = os.open(priv, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                  serialization.NoEncryption()))
+    pub.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,
+                                                  serialization.PublicFormat.SubjectPublicKeyInfo))
+    return True
+
+
 def apply_dovecot(dovecot_dir: Path, run=subprocess.run) -> None:
+    if get_settings().mail_crypt and ensure_mail_crypt_key():
+        logging.getLogger("aliasd").warning("mail_crypt: new key %s/private.pem - BACK IT UP NOW (without it encrypted "
+                    "mail cannot be read)", mail_crypt_dir())
     _write(dovecot_dir / "aliasd-sql.conf.ext", dovecot_sql(), 0o640, "dovecot")
     _write(dovecot_dir / "dovecot.conf", dovecot_conf(dovecot_dir))
     sieve = dovecot_dir / "sieve" / "spam-to-junk.sieve"
@@ -564,17 +610,64 @@ def apply_rspamd(rspamd_dir: Path) -> None:
 
 # --- Unbound (local recursive resolver for rspamd) -----------------------------------
 
-def unbound_conf() -> str:
+DOCKER_RESOLV = Path("/etc/resolv.conf.docker")
+
+
+def _host_of(value: str) -> str:
+    from urllib.parse import urlsplit
+
+    host = urlsplit(value).hostname if "://" in value else value
+    return (host or "").strip()
+
+
+def internal_hosts() -> list[str]:
+    """Names Unbound hands to Docker's DNS: compose services are not in public DNS."""
+    import ipaddress
+
+    st = get_settings()
+    names = [_host_of(st.database_url), st.redis_host, *st.internal_hosts.split(","), "host.docker.internal"]
+    out = []
+    for n in (x.strip().rstrip(".").lower() for x in names):
+        if not n or n == "localhost" or n in out:
+            continue
+        try:
+            ipaddress.ip_address(n)
+            continue
+        except ValueError:
+            out.append(n)
+    return out
+
+
+def docker_nameservers(path: Path = DOCKER_RESOLV) -> list[str]:
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return ["127.0.0.11"]
+    ns = [ln.split()[1] for ln in lines if ln.startswith("nameserver") and len(ln.split()) > 1]
+    return [n for n in ns if not n.startswith("127.0.0.1") or n == "127.0.0.11"] or ["127.0.0.11"]
+
+
+def unbound_conf(docker_resolv: Path = DOCKER_RESOLV) -> str:
     st = get_settings()
     host, _, port = (st.rspamd_resolver or "127.0.0.1:5353").rpartition(":")
+    ifaces = [f"{host}@{port}"]
+    forwards = ""
+    if st.outbound_dane:
+        # also the container's system resolver (Postfix DANE needs validated answers)
+        if f"{host}@{port}" != "127.0.0.1@53":
+            ifaces.append("127.0.0.1@53")
+        ns = docker_nameservers(docker_resolv)
+        for name in internal_hosts():
+            forwards += f'forward-zone:\n  name: "{name}."\n' + "".join(f"  forward-addr: {a}\n" for a in ns)
+    insecure = "".join(f'  domain-insecure: "{n}."\n' for n in (internal_hosts() if forwards else []))
+    iface_lines = "".join(f"  interface: {i}\n" for i in ifaces)
     return f"""# generated by `aliasd mail-config` - do not edit
-# Recursive resolver for rspamd: DNS blocklists (Spamhaus, DNSWL, URIBL) refuse
-# queries that arrive through large shared resolvers.
+# Recursive, validating resolver: DNS blocklists (Spamhaus, DNSWL, URIBL) refuse
+# queries from shared resolvers, and Postfix needs DNSSEC-validated answers for DANE.
 server:
-  interface: {host}
-  port: {port}
-  access-control: 127.0.0.0/8 allow
+{iface_lines}  access-control: 127.0.0.0/8 allow
   do-ip6: {"yes" if _ipv6_available() else "no"}
+  do-not-query-localhost: no
   root-hints: "/usr/share/dns/root.hints"
   auto-trust-anchor-file: "/var/lib/unbound/root.key"
   username: "unbound"
@@ -588,7 +681,7 @@ server:
   prefetch: yes
   hide-identity: yes
   hide-version: yes
-remote-control:
+{insecure}{forwards}remote-control:
   control-enable: no
 """
 

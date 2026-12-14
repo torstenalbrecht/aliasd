@@ -1,4 +1,4 @@
-# im Postfix-Chroot IP statt "localhost"; gebündelte DB aus docker-compose: inet:127.0.0.1:5433
+# IP instead of "localhost" (Postfix chroot); bundled DB from docker-compose: inet:127.0.0.1:5433
 hosts = 127.0.0.1
 user = aliasd
 password = CHANGE_ME
