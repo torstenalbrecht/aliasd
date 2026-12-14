@@ -3,6 +3,6 @@
   <td><code class="addr">{{ c.reply_email }}</code></td>
   <td class="actions">
     <button class="outline" hx-post="/contacts/{{ c.id }}/toggle" hx-target="#contact-{{ c.id }}" hx-swap="outerHTML">
-      {{ "Entsperren" if c.blocked else "Sperren" }}</button>
+      {{ _("Entsperren") if c.blocked else _("Sperren") }}</button>
   </td>
 </tr>

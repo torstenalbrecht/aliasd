@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import localauth as la
 from ..config import get_settings
+from ..i18n import _
 from ..db import get_session
 from ..models import User
 from ..services import norm
@@ -64,18 +65,18 @@ def login_submit(
     email = norm(email)
     ip = client_ip(request)
     if la.per_ip.blocked(ip) or la.per_account.blocked(email):
-        return login_page(request, "Zu viele Fehlversuche. Bitte 15 Minuten warten.", email, status=429)
+        return login_page(request, _("Zu viele Fehlversuche. Bitte 15 Minuten warten."), email, status=429)
 
     user = s.scalar(select(User).where(User.email == email))
     ok = la.verify_password(password, user.password_hash if user else None)
     if not ok:
         la.per_ip.fail(ip)
         la.per_account.fail(email)
-        return login_page(request, "E-Mail oder Passwort falsch.", email, status=401)
+        return login_page(request, _("E-Mail oder Passwort falsch."), email, status=401)
 
     if user.passkeys and not user.totp_secret:
         # a passkey is the second factor here; password alone must not bypass it
-        return login_page(request, "Für dieses Konto ist ein Passkey eingerichtet. Bitte „Mit Passkey anmelden“.",
+        return login_page(request, _("Für dieses Konto ist ein Passkey eingerichtet. Bitte „Mit Passkey anmelden“."),
                           email, status=401)
 
     if user.totp_secret:
@@ -85,7 +86,7 @@ def login_submit(
         if step is None:
             la.per_ip.fail(ip)
             la.per_account.fail(email)
-            return login_page(request, "Code aus der Authenticator-App ist falsch.", email, need_totp=True, status=401)
+            return login_page(request, _("Code aus der Authenticator-App ist falsch."), email, need_totp=True, status=401)
         user.totp_last = step
 
     la.per_account.reset(email)
@@ -110,14 +111,14 @@ def me_password(
     user: User = Depends(current_user),
 ):
     if not la.verify_password(current, user.password_hash):
-        return flash("Aktuelles Passwort ist falsch")
+        return flash(_("Aktuelles Passwort ist falsch"))
     if new != repeat:
-        return flash("Die neuen Passwörter stimmen nicht überein")
+        return flash(_("Die neuen Passwörter stimmen nicht überein"))
     if problem := la.password_problem(new):
         return flash(problem)
     user.password_hash = la.hash_password(new)
     start_session(request, user, keep_csrf=True)  # other sessions end: their hash version is stale
-    return flash("Passwort geändert. Andere Sitzungen sind abgemeldet.", "ok")
+    return flash(_("Passwort geändert. Andere Sitzungen sind abgemeldet."), "ok")
 
 
 @router.post("/me/totp/start", response_class=HTMLResponse)
@@ -132,10 +133,10 @@ def totp_start(request: Request, user: User = Depends(current_user)):
 def totp_confirm(request: Request, code: str = Form(...), user: User = Depends(current_user)):
     secret = request.session.get("totp_pending")
     if not secret:
-        return flash("Einrichtung abgelaufen, bitte neu starten")
+        return flash(_("Einrichtung abgelaufen, bitte neu starten"))
     step = la.verify_totp(secret, code, None)
     if step is None:
-        return flash("Code passt nicht. Uhrzeit des Handys prüfen und erneut versuchen.")
+        return flash(_("Code passt nicht. Uhrzeit des Handys prüfen und erneut versuchen."))
     user.totp_secret, user.totp_last = secret, step
     request.session.pop("totp_pending", None)
     return hx_redirect("/me")
@@ -144,7 +145,7 @@ def totp_confirm(request: Request, code: str = Form(...), user: User = Depends(c
 @router.post("/me/totp/disable")
 def totp_disable(password: str = Form(...), user: User = Depends(current_user)):
     if not la.verify_password(password, user.password_hash):
-        return flash("Passwort ist falsch")
+        return flash(_("Passwort ist falsch"))
     user.totp_secret = user.totp_last = None
     return hx_redirect("/me")
 
@@ -168,13 +169,13 @@ def users_create(
 ):
     email = norm(email)
     if "@" not in email:
-        return flash("Ungültige Adresse")
+        return flash(_("Ungültige Adresse"))
     if s.scalar(select(User).where(User.email == email)):
-        return flash("Benutzer existiert bereits")
+        return flash(_("Benutzer existiert bereits"))
     pw = la.random_password()
     s.add(User(email=email, name=name or None, is_admin=is_admin, password_hash=la.hash_password(pw)))
     s.flush()
-    return users_page_with(request, user, s, f"{email} angelegt. Startpasswort (wird nur jetzt angezeigt):", pw)
+    return users_page_with(request, user, s, _("{email} angelegt. Startpasswort (wird nur jetzt angezeigt):", email=email), pw)
 
 
 def users_page_with(request, user, s, msg, pw):
@@ -192,7 +193,7 @@ def users_reset(request: Request, uid: int, user: User = Depends(admin_user), s:
     u.password_hash = la.hash_password(pw)  # also ends that user's sessions
     u.totp_secret = u.totp_last = None
     u.passkeys.clear()
-    return users_page_with(request, user, s, f"Neues Passwort für {u.email} (2FA und Passkeys zurückgesetzt):", pw)
+    return users_page_with(request, user, s, _("Neues Passwort für {email} (2FA und Passkeys zurückgesetzt):", email=u.email), pw)
 
 
 @router.post("/users/{uid}/admin")
@@ -201,7 +202,7 @@ def users_toggle_admin(uid: int, user: User = Depends(admin_user), s: Session = 
     if u is None:
         raise HTTPException(404)
     if u.id == user.id:
-        return flash("Du kannst dir die Admin-Rechte nicht selbst entziehen")
+        return flash(_("Du kannst dir die Admin-Rechte nicht selbst entziehen"))
     u.is_admin = not u.is_admin
     return hx_redirect("/users")
 
@@ -212,8 +213,8 @@ def users_delete(uid: int, user: User = Depends(admin_user), s: Session = Depend
     if u is None:
         raise HTTPException(404)
     if u.id == user.id:
-        return flash("Du kannst dich nicht selbst löschen")
+        return flash(_("Du kannst dich nicht selbst löschen"))
     if u.aliases or u.accounts:
-        return flash(f"{u.email} hat noch {len(u.aliases)} Aliase und {len(u.accounts)} Konten")
+        return flash(_("{email} hat noch {aliases} Aliase und {accounts} Konten", email=u.email, aliases=len(u.aliases), accounts=len(u.accounts)))
     s.delete(u)
     return hx_redirect("/users")

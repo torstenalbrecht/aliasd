@@ -25,6 +25,7 @@ from webauthn.helpers.structs import (
 
 from .. import localauth as la
 from ..config import get_settings
+from ..i18n import _
 from ..db import get_session
 from ..models import User, WebAuthnCredential
 from .auth import check_csrf, current_user
@@ -47,7 +48,7 @@ def _remember(request: Request, key: str, challenge: bytes) -> None:
 def _take(request: Request, key: str) -> bytes:
     data = request.session.pop(key, None)
     if not data or time.time() - data["t"] > CHALLENGE_TTL:
-        raise HTTPException(400, "Anmeldevorgang abgelaufen, bitte neu starten")
+        raise HTTPException(400, _("Anmeldevorgang abgelaufen, bitte neu starten"))
     return base64url_to_bytes(data["c"])
 
 
@@ -55,7 +56,7 @@ def _take(request: Request, key: str) -> bytes:
 
 @router.post("/me/passkeys/options")
 def register_options(request: Request, user: User = Depends(current_user)):
-    rp_id, _ = rp()
+    rp_id, _origin = rp()
     opts = webauthn.generate_registration_options(
         rp_id=rp_id,
         rp_name="aliasd",
@@ -90,7 +91,7 @@ def register(request: Request, body: RegisterBody, user: User = Depends(current_
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(400, f"Passkey konnte nicht geprüft werden: {e}")
+        raise HTTPException(400, _("Passkey konnte nicht geprüft werden: {error}", error=e))
     s.add(WebAuthnCredential(user=user, credential_id=bytes_to_base64url(v.credential_id),
                              public_key=v.credential_public_key, sign_count=v.sign_count,
                              name=(body.name or "Passkey").strip()[:100]))
@@ -112,7 +113,7 @@ def delete(pk_id: int, user: User = Depends(current_user), s: Session = Depends(
 def login_options(request: Request):
     if get_settings().auth_mode != "local":
         raise HTTPException(404)
-    rp_id, _ = rp()
+    rp_id, _origin = rp()
     opts = webauthn.generate_authentication_options(
         rp_id=rp_id, user_verification=UserVerificationRequirement.REQUIRED,
     )
@@ -130,14 +131,14 @@ def login(request: Request, body: LoginBody, s: Session = Depends(get_session)):
         raise HTTPException(404)
     ip = client_ip(request)
     if la.per_ip.blocked(ip):
-        raise HTTPException(429, "Zu viele Fehlversuche. Bitte 15 Minuten warten.")
+        raise HTTPException(429, _("Zu viele Fehlversuche. Bitte 15 Minuten warten."))
     challenge = _take(request, "webauthn_auth")
     cred = s.scalar(select(WebAuthnCredential).where(
         WebAuthnCredential.credential_id == str(body.credential.get("id", ""))))
     rp_id, origin = rp()
     try:
         if cred is None:
-            raise ValueError("unbekannter Passkey")
+            raise ValueError(_("unbekannter Passkey"))
         v = webauthn.verify_authentication_response(
             credential=body.credential, expected_challenge=challenge, expected_rp_id=rp_id,
             expected_origin=origin, credential_public_key=cred.public_key,
@@ -145,7 +146,7 @@ def login(request: Request, body: LoginBody, s: Session = Depends(get_session)):
         )
     except Exception as e:
         la.per_ip.fail(ip)
-        raise HTTPException(401, f"Passkey-Anmeldung fehlgeschlagen: {e}")
+        raise HTTPException(401, _("Passkey-Anmeldung fehlgeschlagen: {error}", error=e))
     cred.sign_count = v.new_sign_count
     cred.last_used_at = datetime.now(timezone.utc)
     start_session(request, cred.user)

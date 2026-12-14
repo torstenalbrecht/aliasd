@@ -1,5 +1,6 @@
 """HTMX web UI."""
 
+import html
 from email.message import EmailMessage
 from email.policy import SMTP
 from pathlib import Path
@@ -11,7 +12,9 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import i18n
 from ..config import get_settings
+from ..i18n import _
 from ..db import get_session
 from ..mail import dkim_util, pgp
 from ..mail.sender import send_mail
@@ -30,8 +33,15 @@ from ..services import (
 )
 from .auth import admin_user, check_csrf, csrf_token, current_user
 
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+def _i18n_context(request: Request) -> dict:
+    return {"lang": i18n.current(), "languages": i18n.LANGUAGES}
+
+
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"), context_processors=[_i18n_context])
 templates.env.filters["fromjson"] = lambda v: __import__("json").loads(v) if v else None
+templates.env.filters["d"] = lambda v: i18n.fmt_date(v)
+templates.env.filters["dt"] = lambda v, short=False: i18n.fmt_date(v, with_time=True, short=short)
+templates.env.globals["_"] = i18n.gettext
 router = APIRouter(dependencies=[Depends(check_csrf)])
 
 
@@ -47,9 +57,10 @@ def page(request: Request, name: str, user: User, **ctx):
 
 
 def flash(msg: str, kind: str = "error") -> HTMLResponse:
-    """Render an error/info message into #flash without swapping the target."""
+    """Render an error/info message into #flash without swapping the target.
+    `msg` is plain text (already translated) and gets escaped."""
     return HTMLResponse(
-        f'<p class="flash {kind}">{msg}</p>',
+        f'<p class="flash {kind}">{html.escape(msg)}</p>',
         headers={"HX-Retarget": "#flash", "HX-Reswap": "innerHTML"},
     )
 
@@ -93,7 +104,7 @@ def aliases_create(
         a = create_alias(s, user, domain=domain, local_part=local_part or None, note=note or None,
                          site=site or None)
     except AliasError as e:
-        return flash(str(e))
+        return flash(e.translated())
     return page(request, "_alias_row.html", user, a=a, new=True)
 
 
@@ -125,11 +136,11 @@ async def alias_update(request: Request, alias_id: int, user: User = Depends(cur
     ids = {int(x) for x in form.getlist("mailbox")}
     chosen = [m for m in user.mailboxes if m.id in ids and m.verified]
     if not chosen:
-        return flash("Mindestens ein Postfach auswählen")
+        return flash(_("Mindestens ein Postfach auswählen"))
     a.name = (form.get("name") or "").strip() or None
     a.note = (form.get("note") or "").strip() or None
     a.mailboxes = chosen
-    return flash("Gespeichert", "ok")
+    return flash(_("Gespeichert"), "ok")
 
 
 @router.post("/aliases/{alias_id}/contacts", response_class=HTMLResponse)
@@ -137,7 +148,7 @@ def contact_create(request: Request, alias_id: int, email: str = Form(...), user
                    s: Session = Depends(get_session)):
     a = own(s, Alias, alias_id, user)
     if "@" not in norm(email):
-        return flash("Ungültige Adresse")
+        return flash(_("Ungültige Adresse"))
     c = get_or_create_contact(s, a, email)
     return page(request, "_contact_row.html", user, c=c, new=True)
 
@@ -161,8 +172,9 @@ def send_verification(mb: Mailbox) -> None:
     m = EmailMessage()
     m["From"] = f"aliasd <noreply@{st.reply_domain}>"
     m["To"] = mb.email
-    m["Subject"] = "Postfach für aliasd bestätigen"
-    m.set_content(f"Bitte bestätige dieses Postfach für deine Aliase:\n\n{link}\n\nDer Link ist 24 Stunden gültig.")
+    m["Subject"] = _("Postfach für aliasd bestätigen")
+    m.set_content(_("Bitte bestätige dieses Postfach für deine Aliase:\n\n{link}\n\nDer Link ist 24 Stunden gültig.",
+                    link=link))
     send_mail(f"noreply@{st.reply_domain}", mb.email, dkim_util.sign(m.as_bytes(policy=SMTP), st.reply_domain))
 
 
@@ -175,18 +187,18 @@ def mailboxes_page(request: Request, user: User = Depends(current_user)):
 def mailbox_add(email: str = Form(...), user: User = Depends(current_user), s: Session = Depends(get_session)):
     email = norm(email)
     if "@" not in email:
-        return flash("Ungültige Adresse")
+        return flash(_("Ungültige Adresse"))
     if is_our_domain(s, domain_of(email)) and not is_local_account(s, email):
-        return flash("Auf eigenen Domains sind nur hier gehostete Konten als Postfach erlaubt (sonst Mail-Schleife)")
+        return flash(_("Auf eigenen Domains sind nur hier gehostete Konten als Postfach erlaubt (sonst Mail-Schleife)"))
     if any(m.email == email for m in user.mailboxes):
-        return flash("Postfach existiert bereits")
+        return flash(_("Postfach existiert bereits"))
     mb = Mailbox(user=user, email=email)
     s.add(mb)
     s.flush()
     try:
         send_verification(mb)
     except Exception as e:
-        return flash(f"Postfach angelegt, Bestätigungsmail fehlgeschlagen: {e}")
+        return flash(_("Postfach angelegt, Bestätigungsmail fehlgeschlagen: {error}", error=e))
     return HTMLResponse("", headers={"HX-Refresh": "true"})
 
 
@@ -196,8 +208,8 @@ def mailbox_resend(mailbox_id: int, user: User = Depends(current_user), s: Sessi
     try:
         send_verification(mb)
     except Exception as e:
-        return flash(f"Versand fehlgeschlagen: {e}")
-    return flash("Bestätigungsmail erneut gesendet", "ok")
+        return flash(_("Versand fehlgeschlagen: {error}", error=e))
+    return flash(_("Bestätigungsmail erneut gesendet"), "ok")
 
 
 @router.get("/mailboxes/verify")
@@ -205,7 +217,7 @@ def mailbox_verify(token: str, s: Session = Depends(get_session)):
     try:
         mb_id = _serializer().loads(token, max_age=86400)
     except BadSignature:
-        raise HTTPException(400, "Link ungültig oder abgelaufen")
+        raise HTTPException(400, _("Link ungültig oder abgelaufen"))
     mb = s.get(Mailbox, mb_id)
     if mb:
         mb.verified = True
@@ -221,11 +233,12 @@ async def mailbox_pgp(request: Request, mailbox_id: int, user: User = Depends(cu
         try:
             mb.pgp_fingerprint = pgp.import_key(key)
         except pgp.PGPError as e:
-            return flash(str(e))
+            return flash(_(str(e)))
         mb.pgp_public_key = key
     mb.pgp_enabled = bool(form.get("pgp_enabled")) and bool(mb.pgp_public_key)
-    state = f"aktiv ({mb.pgp_fingerprint})" if mb.pgp_enabled else "aus"
-    return flash(f"PGP für {mb.email}: {state}", "ok")
+    if mb.pgp_enabled:
+        return flash(_("PGP für {email}: aktiv ({fingerprint})", email=mb.email, fingerprint=mb.pgp_fingerprint), "ok")
+    return flash(_("PGP für {email}: aus", email=mb.email), "ok")
 
 
 @router.delete("/mailboxes/{mailbox_id}", response_class=HTMLResponse)
@@ -233,7 +246,7 @@ def mailbox_delete(mailbox_id: int, user: User = Depends(current_user), s: Sessi
     mb = own(s, Mailbox, mailbox_id, user)
     orphaned = [a.email for a in user.aliases if a.mailboxes == [mb]]
     if orphaned:
-        return flash(f"Noch {len(orphaned)} Aliase hängen nur an diesem Postfach (z. B. {orphaned[0]})")
+        return flash(_("Noch {n} Aliase hängen nur an diesem Postfach (z. B. {example})", n=len(orphaned), example=orphaned[0]))
     s.delete(mb)
     return HTMLResponse("")
 
@@ -250,7 +263,7 @@ def _scope_label(scopes: str) -> str:
 
     for label, value in SCOPE_PRESETS.values():
         if value == scopes:
-            return label
+            return _(label)
     return scopes
 
 
@@ -304,7 +317,7 @@ def domain_add(
 ):
     domain = domain.strip().lower()
     if not domain or is_our_domain(s, domain):
-        return flash("Domain leer oder schon vorhanden")
+        return flash(_("Domain leer oder schon vorhanden"))
     s.add(Domain(domain=domain, is_alias_domain=kind in ("alias", "mail+alias"),
                  is_mail_domain=kind in ("mail", "mail+alias")))
     return hx_redirect("/domains")
@@ -330,6 +343,19 @@ def domain_delete(domain_id: int, with_aliases: bool = Form(False), user: User =
     name = d.domain
     blocking = delete_domain(s, d, with_aliases=with_aliases)
     if blocking:
-        parts = ", ".join(f"{n} {USAGE_LABELS[k]}" for k, n in blocking.items())
-        return flash(f"{name} wird noch benutzt: {parts}. Erst entfernen oder die Domain nur deaktivieren.")
+        parts = ", ".join(f"{n} {_(USAGE_LABELS[k])}" for k, n in blocking.items())
+        return flash(_("{domain} wird noch benutzt: {parts}. Erst entfernen oder die Domain nur deaktivieren.",
+                       domain=name, parts=parts))
     return hx_redirect("/domains")
+
+
+@router.get("/lang/{code}")
+def set_language(code: str, next: str = "/"):
+    """Language switcher: remembered in a cookie for a year (no login needed)."""
+    if not next.startswith("/") or next.startswith("//") or "\\" in next:
+        next = "/"
+    r = RedirectResponse(next, status_code=303)
+    if code in i18n.LANGUAGES:
+        r.set_cookie(i18n.COOKIE, code, max_age=365 * 86400, samesite="lax",
+                     secure=get_settings().base_url.startswith("https"))
+    return r

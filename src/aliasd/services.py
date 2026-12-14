@@ -28,7 +28,16 @@ from .models import (
 
 
 class AliasError(ValueError):
-    pass
+    """User-facing error. The message is a German template (see aliasd.i18n)."""
+
+    def __init__(self, msg: str, **params):
+        self.msg, self.params = msg, params
+        super().__init__(msg.format(**params) if params else msg)
+
+    def translated(self) -> str:
+        from .i18n import gettext
+
+        return gettext(self.msg, **self.params)
 
 
 def norm(email: str) -> str:
@@ -182,7 +191,7 @@ def create_alias(
         raise AliasError("Keine Alias-Domain konfiguriert")
     domain = (domain or next(iter(domains))).lower()
     if domain not in domains:
-        raise AliasError(f"Domain {domain} ist für dich nicht freigegeben")
+        raise AliasError("Domain {domain} ist für dich nicht freigegeben", domain=domain)
 
     if local_part:
         local_part = local_part.strip().lower()
@@ -266,7 +275,7 @@ def create_api_key(s: Session, user: User, name: str, scopes: str = "full",
 
     bad = set(scopes.split()) - set(API_SCOPES)
     if bad or not scopes.strip():
-        raise AliasError(f"Unbekannte Rechte: {', '.join(sorted(bad)) or '(leer)'}")
+        raise AliasError("Unbekannte Rechte: {scopes}", scopes=", ".join(sorted(bad)) or "-")
     raw = "ald_" + secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(days=expires_days) if expires_days else None
     k = ApiKey(user=user, name=name, key_hash=_hash(raw), prefix=raw[:10], scopes=scopes, expires_at=expires)
@@ -339,7 +348,7 @@ def _check_local_part(local: str) -> str:
 def mail_domain(s: Session, domain: str) -> Domain:
     d = s.scalar(select(Domain).where(Domain.domain == domain.lower(), Domain.is_mail_domain, Domain.active))
     if d is None:
-        raise AliasError(f"{domain} ist keine Postfach-Domain")
+        raise AliasError("{domain} ist keine Postfach-Domain", domain=domain)
     return d
 
 
@@ -348,7 +357,7 @@ def create_account(s: Session, user: User, local: str, domain: str, *, name: str
     d = mail_domain(s, domain)
     email = f"{_check_local_part(local)}@{d.domain}"
     if address_taken(s, email):
-        raise AliasError(f"{email} ist bereits vergeben")
+        raise AliasError("{email} ist bereits vergeben", email=email)
     acc = Account(user=user, email=email, name=name, quota_mb=quota_mb)
     s.add(acc)
     # the account is automatically a verified forwarding target for aliases
@@ -366,7 +375,7 @@ def add_account_address(s: Session, acc: Account, email: str) -> AccountAddress:
     mail_domain(s, domain)
     email = f"{_check_local_part(local)}@{domain}"
     if address_taken(s, email):
-        raise AliasError(f"{email} ist bereits vergeben")
+        raise AliasError("{email} ist bereits vergeben", email=email)
     a = AccountAddress(account=acc, email=email)
     s.add(a)
     s.flush()

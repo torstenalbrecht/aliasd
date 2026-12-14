@@ -7,7 +7,7 @@ as an all-in-one image, for Stalwart as well (mailboxes, IMAP, spam filter, DNS 
 
 - **Forward + reply** through reverse aliases (your real mailbox stays hidden)
 - **PGP/MIME** encryption per mailbox
-- **Web UI** (FastAPI + HTMX) and **REST API**
+- **Web UI** in English and German (FastAPI + HTMX) and **REST API**
 - **Bitwarden** generator: addy.io- and SimpleLogin-compatible endpoints
 - **Login** with local users: password plus TOTP or **passkeys**; alternatively Cloudflare Access or OIDC (e.g. Entra ID)
 - **Scoped API keys** with expiry (e.g. "create only" for the password manager)
@@ -125,4 +125,7 @@ The tests cover forward/reply rewriting, spoofing protection, PGP, DKIM, bounces
 authenticator), Cloudflare Access JWT, Cloudflare DNS/DNSSEC/TLSA reconciliation, mail encryption,
 `aliasd doctor` and the SimpleLogin and Stalwart imports.
 
-The web UI and CLI messages are in German.
+The web UI speaks English and German (browser language, switchable in the navigation,
+fixed with `ALIASD_UI_LANGUAGE`); CLI output and `aliasd doctor` are in German.
+UI texts are German source strings in `_()`; translations live in `src/aliasd/catalog_en.py`,
+and `tests/test_i18n.py` fails if one is missing.

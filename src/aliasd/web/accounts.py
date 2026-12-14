@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
+from ..i18n import _
 from ..db import get_session
 from ..models import Account, AccountAddress, AppPassword, Domain, User
 from ..services import AliasError, add_account_address, create_account, create_app_password, norm
@@ -53,7 +54,7 @@ def account_create(
     try:
         acc = create_account(s, owner_user, local, domain, name=name or None, quota_mb=quota_mb)
     except AliasError as e:
-        return flash(str(e))
+        return flash(e.translated())
     return hx_redirect(f"/accounts/{acc.id}")
 
 
@@ -68,7 +69,7 @@ def account_detail(request: Request, acc_id: int, user: User = Depends(current_u
 def app_password_create(request: Request, acc_id: int, name: str = Form(...), user: User = Depends(current_user),
                         s: Session = Depends(get_session)):
     acc = own_account(s, acc_id, user)
-    _, raw = create_app_password(s, acc, name.strip() or "Gerät")
+    _pw, raw = create_app_password(s, acc, name.strip() or _("Gerät"))
     st = get_settings()
     return page(request, "account_detail.html", user, acc=acc, host=st.mail_hostname_list[-1], new_password=raw)
 
@@ -89,7 +90,7 @@ def address_add(acc_id: int, email: str = Form(...), user: User = Depends(curren
     try:
         add_account_address(s, acc, email)
     except AliasError as e:
-        return flash(str(e))
+        return flash(e.translated())
     return hx_redirect(f"/accounts/{acc.id}")
 
 
@@ -111,7 +112,7 @@ async def account_settings(request: Request, acc_id: int, user: User = Depends(a
     acc.name = (form.get("name") or "").strip() or None
     acc.quota_mb = max(1, int(form.get("quota_mb") or acc.quota_mb))
     acc.enabled = bool(form.get("enabled"))
-    return flash("Gespeichert", "ok")
+    return flash(_("Gespeichert"), "ok")
 
 
 @router.delete("/accounts/{acc_id}")
@@ -137,7 +138,7 @@ def domain_dns(request: Request, domain_id: int, apply: bool = Form(False), user
         raise HTTPException(404)
     st = get_settings()
     if not st.cf_api_token:
-        return flash("ALIASD_CF_API_TOKEN ist nicht gesetzt")
+        return flash(_("ALIASD_CF_API_TOKEN ist nicht gesetzt"))
     res = reconcile_domain(s, d, Cloudflare(st.cf_api_token), dry_run=not apply)
     return templates_dns(request, user, d, res.__dict__, applied=apply)
 

@@ -1,0 +1,2 @@
+<li class="lang muted">{% for code in languages %}{% if not loop.first %}<span aria-hidden="true">/</span>{% endif %}<a href="/lang/{{ code }}?next={{ request.url.path|urlencode }}" class="secondary"
+  {% if code == lang %}aria-current="true"{% endif %} hreflang="{{ code }}" lang="{{ code }}" title="{{ languages[code] }}">{{ code|upper }}</a>{% endfor %}</li>

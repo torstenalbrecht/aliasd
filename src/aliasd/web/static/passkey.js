@@ -19,10 +19,15 @@
     if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
     return data;
   };
+  const MSG = {
+    de: { cancelled: "Abgebrochen oder Zeit abgelaufen.", unsupported: "Dieser Browser unterstützt keine Passkeys." },
+    en: { cancelled: "Cancelled or timed out.", unsupported: "This browser does not support passkeys." },
+  };
+  const T = MSG[document.documentElement.lang] || MSG.de;
   const showError = (err) => {
     const el = document.getElementById("passkey-error");
     if (!el) return alert(err.message || err);
-    el.textContent = err.name === "NotAllowedError" ? "Abgebrochen oder Zeit abgelaufen." : (err.message || String(err));
+    el.textContent = err.name === "NotAllowedError" ? T.cancelled : (err.message || String(err));
     el.className = "flash error";
     el.hidden = false;
   };
@@ -76,7 +81,7 @@
     const add = e.target.closest("#passkey-add");
     const go = e.target.closest("#passkey-login");
     if (!add && !go) return;
-    if (!window.PublicKeyCredential) return showError(new Error("Dieser Browser unterstützt keine Passkeys."));
+    if (!window.PublicKeyCredential) return showError(new Error(T.unsupported));
     (add ? register(add) : login(go)).catch(showError);
   });
 })();

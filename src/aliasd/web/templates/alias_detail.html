@@ -3,35 +3,35 @@
 {% block content %}
 <hgroup>
   <h2><code class="addr">{{ a.email }}</code></h2>
-  <p>{{ "aktiv" if a.enabled else "deaktiviert" }} · angelegt {{ a.created_at.strftime("%d.%m.%Y") }}</p>
+  <p>{{ _("aktiv") if a.enabled else _("deaktiviert") }} · {{ _("angelegt {date}", date=a.created_at|d) }}</p>
 </hgroup>
 
 <details>
-  <summary>Einstellungen</summary>
+  <summary>{{ _("Einstellungen") }}</summary>
   <form hx-post="/aliases/{{ a.id }}">
-    <label>Anzeigename beim Antworten
-      <input name="name" value="{{ a.name or '' }}" placeholder="z. B. T. Albrecht">
+    <label>{{ _("Anzeigename beim Antworten") }}
+      <input name="name" value="{{ a.name or '' }}" placeholder="{{ _('z. B. T. Albrecht') }}">
     </label>
-    <label>Notiz <input name="note" value="{{ a.note or '' }}"></label>
+    <label>{{ _("Notiz") }} <input name="note" value="{{ a.note or '' }}"></label>
     <fieldset>
-      <legend>Weiterleiten an</legend>
+      <legend>{{ _("Weiterleiten an") }}</legend>
       {% for m in mailboxes %}
       <label><input type="checkbox" name="mailbox" value="{{ m.id }}" {% if m in a.mailboxes %}checked{% endif %}>
         {{ m.email }}{% if m.pgp_enabled %} 🔒{% endif %}</label>
       {% endfor %}
     </fieldset>
-    <button type="submit">Speichern</button>
+    <button type="submit">{{ _("Speichern") }}</button>
   </form>
 </details>
 
-<h3>Kontakte</h3>
-<p class="muted">Jeder Kontakt hat einen Reverse-Alias. Schreibst du an diese Adresse, geht die Mail als {{ a.email }} an den Kontakt.</p>
+<h3>{{ _("Kontakte") }}</h3>
+<p class="muted">{{ _("Jeder Kontakt hat einen Reverse-Alias. Schreibst du an diese Adresse, geht die Mail als {email} an den Kontakt.", email=a.email) }}</p>
 <form class="inline" hx-post="/aliases/{{ a.id }}/contacts" hx-target="#contact-list" hx-swap="afterbegin" data-reset>
-  <input type="email" name="email" placeholder="neue@empfaenger.de" required style="flex:1">
-  <button type="submit">Reverse-Alias erzeugen</button>
+  <input type="email" name="email" placeholder="{{ _('neue@empfaenger.de') }}" required style="flex:1">
+  <button type="submit">{{ _("Reverse-Alias erzeugen") }}</button>
 </form>
 <table class="striped">
-  <thead><tr><th>Kontakt</th><th>Reverse-Alias (hierhin schreiben)</th><th></th></tr></thead>
+  <thead><tr><th>{{ _("Kontakt") }}</th><th>{{ _("Reverse-Alias (hierhin schreiben)") }}</th><th></th></tr></thead>
   <tbody id="contact-list">
     {% for c in contacts %}{% include "_contact_row.html" %}{% endfor %}
   </tbody>

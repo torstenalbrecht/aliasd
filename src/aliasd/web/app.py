@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..config import get_settings
+from ..i18n import LanguageMiddleware, _
 from . import accounts, api, clientconfig, passkeys, ui, userauth
 from .auth import LoginRequired, SecondFactorRequired, email_from_claims, oauth, setup_oidc
 
@@ -31,6 +32,8 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Authentication", "X-Api-Key", "Content-Type", "X-Requested-With"],
     )
     setup_oidc()
+    # outermost: the language is set before any other middleware or route runs
+    app.add_middleware(LanguageMiddleware, default=st.ui_language)
 
     csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
            "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
@@ -75,7 +78,7 @@ def create_app() -> FastAPI:
         claims = token.get("userinfo") or {}
         email = email_from_claims(claims)
         if not email:
-            return HTMLResponse("Kein E-Mail-Claim im ID-Token", status_code=403)
+            return HTMLResponse(_("Kein E-Mail-Claim im ID-Token"), status_code=403)
         request.session.update(email=email.lower(), name=claims.get("name"))
         return RedirectResponse("/", status_code=303)
 

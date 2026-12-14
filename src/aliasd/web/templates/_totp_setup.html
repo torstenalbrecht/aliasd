@@ -1,9 +1,9 @@
-<header><strong>Zwei-Faktor-Anmeldung einrichten</strong></header>
-<p>1. QR-Code mit der Authenticator-App scannen:</p>
+<header><strong>{{ _("Zwei-Faktor-Anmeldung einrichten") }}</strong></header>
+<p>{{ _("1. QR-Code mit der Authenticator-App scannen:") }}</p>
 <div style="max-width:220px;background:#fff;padding:8px;border-radius:8px">{{ qr|safe }}</div>
-<p class="muted">Oder den Schlüssel von Hand eingeben: <code class="addr">{{ secret }}</code></p>
-<p>2. Den angezeigten 6-stelligen Code eingeben:</p>
+<p class="muted">{{ _("Oder den Schlüssel von Hand eingeben:") }} <code class="addr">{{ secret }}</code></p>
+<p>{{ _("2. Den angezeigten 6-stelligen Code eingeben:") }}</p>
 <form hx-post="/me/totp/confirm" class="inline">
   <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required style="width:9rem">
-  <button type="submit">Bestätigen</button>
+  <button type="submit">{{ _("Bestätigen") }}</button>
 </form>

@@ -103,6 +103,8 @@ server – Dovecot has to be able to read the mail. For that, use PGP for the ma
 
 ### Web UI and API
 
+- **English and German**: chosen from the browser language, switchable in the navigation
+  (remembered in a cookie), or fixed with `ALIASD_UI_LANGUAGE=en|de`.
 - **Passkeys** (Touch ID, Windows Hello, YubiKey) under "Mein Zugang". User verification is required,
   so a passkey replaces password *and* second factor. Users with a passkey but no TOTP can no longer
   log in with the password alone. Passkeys are bound to the host in `ALIASD_BASE_URL`: passkeys

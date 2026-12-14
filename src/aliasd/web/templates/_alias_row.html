@@ -3,10 +3,10 @@
   <td>{{ a.note or "" }}{% if a.site %} <span class="muted">· {{ a.site }}</span>{% endif %}</td>
   <td class="muted">{{ a.mailboxes|map(attribute="email")|join(", ") }}</td>
   <td class="actions">
-    <a href="/aliases/{{ a.id }}" role="button" class="outline secondary">Kontakte</a>
+    <a href="/aliases/{{ a.id }}" role="button" class="outline secondary">{{ _("Kontakte") }}</a>
     <button class="outline" hx-post="/aliases/{{ a.id }}/toggle" hx-target="#alias-{{ a.id }}" hx-swap="outerHTML">
-      {{ "Deaktivieren" if a.enabled else "Aktivieren" }}</button>
+      {{ _("Deaktivieren") if a.enabled else _("Aktivieren") }}</button>
     <button class="outline contrast" hx-delete="/aliases/{{ a.id }}" hx-target="#alias-{{ a.id }}" hx-swap="outerHTML"
-            hx-confirm="{{ a.email }} endgültig löschen? Die Adresse kann danach nie wieder verwendet werden.">Löschen</button>
+            hx-confirm="{{ _('{email} endgültig löschen? Die Adresse kann danach nie wieder verwendet werden.', email=a.email) }}">{{ _("Löschen") }}</button>
   </td>
 </tr>

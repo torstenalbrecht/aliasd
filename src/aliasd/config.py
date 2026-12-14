@@ -48,6 +48,8 @@ class Settings(BaseSettings):
 
     # --- auth -------------------------------------------------------------
     # local = users + passwords in aliasd itself (optional TOTP), no external IdP
+    # web UI language: auto = from the browser (Accept-Language); users can switch in the UI
+    ui_language: Literal["auto", "de", "en"] = "auto"
     auth_mode: Literal["local", "cloudflare", "oidc", "dev"] = "local"
     session_max_age: int = 12 * 3600
     # local login: admins must have TOTP or a passkey before they can do anything else

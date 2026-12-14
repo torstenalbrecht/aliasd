@@ -45,7 +45,9 @@ def verify_password(password: str, stored: str | None) -> bool:
 def password_problem(password: str) -> str | None:
     n = get_settings().password_min_length
     if len(password) < n:
-        return f"Das Passwort muss mindestens {n} Zeichen lang sein."
+        from .i18n import gettext
+
+        return gettext("Das Passwort muss mindestens {n} Zeichen lang sein.", n=n)
     return None
 
 

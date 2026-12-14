@@ -21,6 +21,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
+from ..i18n import _
 from ..db import get_session
 from ..models import User
 from ..services import get_or_provision_user
@@ -113,13 +114,13 @@ def current_user(request: Request, s: Session = Depends(get_session)) -> User:
 
     user = get_or_provision_user(s, email, name) if email else None
     if user is None:
-        raise HTTPException(403, f"{email} hat keinen Zugang")
+        raise HTTPException(403, _("{email} hat keinen Zugang", email=email))
     return user
 
 
 def admin_user(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
-        raise HTTPException(403, "Nur für Admins")
+        raise HTTPException(403, _("Nur für Admins"))
     return user
 
 
