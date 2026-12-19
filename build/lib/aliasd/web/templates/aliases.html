@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<article>
+  <form class="inline" hx-post="/aliases" hx-target="#alias-list" hx-swap="afterbegin" data-reset>
+    <input name="site" placeholder="{{ _('Website (z. B. cewe.de)') }}" style="flex:1" title="{{ _('Für das Alias-Muster, z. B. cewe.hd6sm') }}">
+    <input name="local_part" placeholder="{{ _('oder fester Name') }}" pattern="[a-z0-9._\-]*" style="flex:1">
+    <span>@</span>
+    <select name="domain">
+      {% for d in domains %}<option>{{ d.domain }}</option>{% endfor %}
+    </select>
+    <input name="note" placeholder="{{ _('Notiz') }}" style="flex:1">
+    <button type="submit">{{ _("Alias anlegen") }}</button>
+  </form>
+  {% if not domains %}<p class="muted">{{ _("Noch keine Alias-Domain. Ein Admin muss eine unter „Domains“ anlegen.") }}</p>{% endif %}
+  {% if not user.mailboxes|selectattr("verified")|list %}<p class="muted">{{ _("Lege zuerst unter „Ziel-Postfächer“ ein Postfach an und bestätige es.") }}</p>{% endif %}
+</article>
+
+<form method="get" class="inline">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Suchen…') }}" style="flex:1">
+</form>
+
+<table class="striped">
+  <thead><tr><th>{{ _("Alias") }}</th><th>{{ _("Notiz") }}</th><th>{{ _("Postfach") }}</th><th></th></tr></thead>
+  <tbody id="alias-list">
+    {% for a in aliases %}{% include "_alias_row.html" %}{% endfor %}
+  </tbody>
+</table>
+<p class="muted">{{ _("{n} Aliase · Klick auf eine Adresse kopiert sie.", n=aliases|length) }}</p>
+{% endblock %}

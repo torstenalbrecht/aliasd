@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %} · {{ _("Protokoll") }}{% endblock %}
+{% block content %}
+{% set kinds = {"forward": "↘ " ~ _("weitergeleitet"), "reply": "↗ " ~ _("Antwort"), "blocked": "⛔ " ~ _("blockiert"),
+                "refused": "🚫 " ~ _("abgelehnt"), "bounce": "↩ " ~ _("Bounce"), "error": "⚠ " ~ _("Fehler")} %}
+<h2>{{ _("Protokoll") }}</h2>
+<table class="striped">
+  <thead><tr><th>{{ _("Zeit") }}</th><th>{{ _("Alias") }}</th><th>{{ _("Art") }}</th><th>{{ _("Details") }}</th></tr></thead>
+  <tbody>
+  {% for log, alias_email in rows %}
+    <tr><td class="muted">{{ log.created_at|dt(short=True) }}</td><td>{{ alias_email }}</td>
+        <td>{{ kinds.get(log.kind, log.kind) }}</td>
+        <td class="muted">{{ log.detail or "" }}</td></tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">{{ _("Noch nichts passiert.") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

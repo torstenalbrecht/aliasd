@@ -263,6 +263,7 @@ API_SCOPES = {
 }
 SCOPE_PRESETS = {
     "bitwarden": ("Bitwarden / Passwortmanager (nur anlegen)", "aliases:create"),
+    "extension": ("Browser-Erweiterung (anlegen + lesen)", "aliases:create aliases:read"),
     "read": ("Nur lesen", "aliases:read"),
     "manage": ("Aliase verwalten", "aliases:create aliases:read aliases:write contacts"),
     "full": ("Vollzugriff", "full"),

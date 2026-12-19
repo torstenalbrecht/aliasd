@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aliasd{% block title %}{% endblock %}</title>
+  <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/passkey.js" defer></script>
+  <style>
+    :root { --pico-font-size: 95%; }
+    nav { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1.5rem; }
+    code.addr { cursor: pointer; }
+    td.actions { white-space: nowrap; text-align: right; }
+    td.actions button { padding: .2rem .6rem; margin: 0; font-size: .85rem; }
+    tr.disabled td:not(.actions) { opacity: .45; }
+    tr.new { animation: flash 1.5s; }
+    @keyframes flash { from { background: var(--pico-primary-focus); } }
+    .flash { padding: .6rem 1rem; border-radius: var(--pico-border-radius); }
+    .flash.error { background: #f8d7da; color: #58151c; }
+    .flash.ok { background: #d1e7dd; color: #0a3622; }
+    .muted { color: var(--pico-muted-color); font-size: .85rem; }
+    form.inline { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    form.inline > * { margin: 0; width: auto; }
+    .lang a { padding: 0 .3rem; margin: 0; display: inline; }
+    .lang a[aria-current] { font-weight: bold; text-decoration: none; }
+  </style>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+<nav class="container">
+  <ul><li><strong>aliasd</strong></li></ul>
+  <ul>
+    <li><a href="/">{{ _("Aliase") }}</a></li>
+    <li><a href="/accounts">{{ _("Konten") }}</a></li>
+    <li><a href="/mailboxes">{{ _("Ziel-Postfächer") }}</a></li>
+    <li><a href="/api-keys">{{ _("API-Keys") }}</a></li>
+    <li><a href="/logs">{{ _("Protokoll") }}</a></li>
+    {% if user.is_admin %}<li><a href="/domains">{{ _("Domains") }}</a></li><li><a href="/users">{{ _("Benutzer") }}</a></li>{% endif %}
+    <li><a href="/me" class="secondary">{{ user.email }}</a></li>
+    {% include "_lang.html" %}
+    <li><a href="/logout" class="secondary" title="{{ _('Abmelden') }}">↩</a></li>
+  </ul>
+</nav>
+<main class="container">
+  <div id="flash"></div>
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

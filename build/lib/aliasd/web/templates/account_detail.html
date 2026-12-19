@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %} · {{ acc.email }}{% endblock %}
+{% block content %}
+<hgroup>
+  <h2><code class="addr">{{ acc.email }}</code></h2>
+  <p>{{ acc.name or "" }} · {{ _("aktiv") if acc.enabled else _("gesperrt") }} · {{ _("Quota") }} {{ acc.quota_mb }} MB</p>
+</hgroup>
+
+{% if new_password %}
+<article>
+  <p><strong>{{ _("Neues App-Passwort – wird nur jetzt angezeigt:") }}</strong></p>
+  <p style="font-size:1.4rem"><code class="addr">{{ new_password }}</code></p>
+  <p class="muted">{{ _("Benutzername: {email}. Bindestriche gehören zum Passwort.", email=acc.email) }}</p>
+</article>
+{% endif %}
+
+<h3>{{ _("App-Passwörter") }}</h3>
+<p class="muted">{{ _("Ein Passwort pro Gerät/Programm – einzeln widerrufbar.") }}</p>
+<form class="inline" method="post" action="/accounts/{{ acc.id }}/app-passwords">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" placeholder="{{ _('z. B. iPhone, Thunderbird Laptop') }}" required style="flex:1">
+  <button type="submit">{{ _("App-Passwort erzeugen") }}</button>
+</form>
+<table class="striped">
+  <tbody>
+  {% for p in acc.app_passwords %}
+    <tr id="pw-{{ p.id }}"><td>{{ p.name }}</td><td class="muted">{{ _("angelegt {date}", date=p.created_at|d) }}</td>
+      <td class="actions"><button class="outline contrast" hx-delete="/app-passwords/{{ p.id }}" hx-target="#pw-{{ p.id }}"
+          hx-swap="outerHTML" hx-confirm="{{ _('App-Passwort „{name}“ widerrufen?', name=p.name) }}">{{ _("Widerrufen") }}</button></td></tr>
+  {% else %}
+    <tr><td class="muted">{{ _("Noch keins – ohne App-Passwort kann sich kein Mailprogramm anmelden.") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h3>{{ _("Weitere Adressen") }}</h3>
+<p class="muted">{{ _("Landen direkt in diesem Postfach und dürfen als Absender benutzt werden (z. B. info@, kontakt@).") }}</p>
+<form class="inline" hx-post="/accounts/{{ acc.id }}/addresses">
+  <input name="email" type="email" placeholder="info@{{ acc.email.split('@')[1] }}" required style="flex:1">
+  <button type="submit">{{ _("Hinzufügen") }}</button>
+</form>
+<ul>
+{% for x in acc.addresses %}
+  <li id="addr-{{ x.id }}"><code>{{ x.email }}</code>
+    <a href="#" hx-delete="/account-addresses/{{ x.id }}" hx-target="#addr-{{ x.id }}" hx-swap="outerHTML"
+       hx-confirm="{{ _('{email} entfernen?', email=x.email) }}">{{ _("entfernen") }}</a></li>
+{% endfor %}
+</ul>
+
+<h3>{{ _("Einrichtung") }}</h3>
+<table>
+  <tr><th>IMAP</th><td><code>{{ host }}</code> {{ _("Port 993, SSL/TLS") }}</td></tr>
+  <tr><th>SMTP</th><td><code>{{ host }}</code> {{ _("Port 465 SSL/TLS (oder 587 STARTTLS)") }}</td></tr>
+  <tr><th>{{ _("Benutzer") }}</th><td><code>{{ acc.email }}</code></td></tr>
+  <tr><th>{{ _("Passwort") }}</th><td>{{ _("ein App-Passwort von oben") }}</td></tr>
+</table>
+<p>{{ _("Thunderbird, Outlook und viele Apps finden die Einstellungen automatisch.") }}
+  {{ _("Für iPhone/iPad/Mac:") }} <a href="/apple.mobileconfig?email={{ acc.email|urlencode }}">{{ _("Konfigurationsprofil laden") }}</a>
+  {{ _("(fragt beim Installieren nach dem App-Passwort).") }}</p>
+
+{% if user.is_admin %}
+<details>
+  <summary>{{ _("Verwaltung") }}</summary>
+  <form hx-post="/accounts/{{ acc.id }}/settings">
+    <label>{{ _("Anzeigename") }} <input name="name" value="{{ acc.name or '' }}"></label>
+    <label>{{ _("Quota (MB)") }} <input name="quota_mb" type="number" min="1" value="{{ acc.quota_mb }}"></label>
+    <label><input type="checkbox" role="switch" name="enabled" {% if acc.enabled %}checked{% endif %}> {{ _("aktiv") }}</label>
+    <button type="submit">{{ _("Speichern") }}</button>
+  </form>
+  <button class="contrast" hx-delete="/accounts/{{ acc.id }}"
+    hx-confirm="{{ _('Konto {email} löschen? Login und Zustellung enden sofort. Die Maildaten bleiben auf dem Server unter /data/vmail und müssen von Hand entfernt werden.', email=acc.email) }}">{{ _("Konto löschen") }}</button>
+</details>
+{% endif %}
+{% endblock %}

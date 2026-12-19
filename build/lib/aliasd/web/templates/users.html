@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %} · {{ _("Benutzer") }}{% endblock %}
+{% block content %}
+<h2>{{ _("Benutzer") }}</h2>
+<p class="muted">{{ _("Benutzer melden sich an der Weboberfläche an und besitzen Aliase und Konten.") }}
+  {% if not local %}{{ _("Login über {mode} – Passwörter werden hier nicht verwendet.", mode=settings.auth_mode) }}{% endif %}</p>
+
+{% if notice %}
+<article>
+  <p><strong>{{ notice }}</strong></p>
+  <p style="font-size:1.3rem"><code class="addr">{{ secret_value }}</code></p>
+  <p class="muted">{{ _("Sicher weitergeben; der Benutzer ändert es nach dem ersten Login unter „Mein Zugang“.") }}</p>
+</article>
+{% endif %}
+
+<form class="inline" method="post" action="/users">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="email" name="email" placeholder="name@example.com" required style="flex:1">
+  <input name="name" placeholder="{{ _('Name') }}" style="flex:1">
+  <label><input type="checkbox" name="is_admin" value="true"> {{ _("Admin") }}</label>
+  <button type="submit">{{ _("Benutzer anlegen") }}</button>
+</form>
+
+<table class="striped">
+  <thead><tr><th>{{ _("E-Mail") }}</th><th>{{ _("Name") }}</th><th>{{ _("Rolle") }}</th><th>2FA</th><th>{{ _("Aliase / Konten") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td>{{ u.email }}</td><td>{{ u.name or "" }}</td>
+      <td>{{ _("Admin") if u.is_admin else _("Benutzer") }}</td>
+      <td>{{ "✓" if (u.totp_secret or u.passkeys) else "–" }}</td>
+      <td>{{ u.aliases|length }} / {{ u.accounts|length }}</td>
+      <td class="actions">
+        {% if local %}
+        <form method="post" action="/users/{{ u.id }}/reset" style="display:inline" data-confirm="{{ _('Neues Passwort für {email} erzeugen? 2FA und Passkeys werden zurückgesetzt.', email=u.email) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="outline">{{ _("Passwort zurücksetzen") }}</button></form>
+        {% endif %}
+        {% if u.id != user.id %}
+        <button class="outline" hx-post="/users/{{ u.id }}/admin">{{ _("Admin entziehen") if u.is_admin else _("Zum Admin") }}</button>
+        <button class="outline contrast" hx-delete="/users/{{ u.id }}" hx-confirm="{{ _('{email} löschen?', email=u.email) }}">{{ _("Löschen") }}</button>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

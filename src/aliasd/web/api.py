@@ -9,7 +9,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -22,6 +22,7 @@ from ..services import (
     get_or_create_contact,
     norm,
     site_from_text,
+    site_label,
     usable_domains,
 )
 from .auth import api_scope, api_user
@@ -70,8 +71,22 @@ class AliasUpdate(BaseModel):
 
 
 @router.get("/v1/aliases")
-def list_aliases(user: User = Depends(api_scope("aliases:read")), s: Session = Depends(get_session)):
-    rows = s.scalars(select(Alias).where(Alias.user_id == user.id).order_by(Alias.created_at.desc()))
+def list_aliases(
+    site: str | None = Query(None, description="website (URL or host): aliases created for it"),
+    search: str | None = Query(None, alias="filter[search]", description="addy.io: substring of address/note/site"),
+    user: User = Depends(api_scope("aliases:read")),
+    s: Session = Depends(get_session),
+):
+    q = select(Alias).where(Alias.user_id == user.id)
+    if site is not None:
+        label = site_label(site)
+        if not label:
+            return {"data": []}
+        q = q.where(Alias.site == label)
+    if search:
+        like = f"%{search.strip().lower()}%"
+        q = q.where(or_(Alias.email.ilike(like), Alias.note.ilike(like), Alias.site.ilike(like)))
+    rows = s.scalars(q.order_by(Alias.created_at.desc()))
     return {"data": [alias_json(a) for a in rows]}
 
 

@@ -163,3 +163,29 @@ def test_api_key_scopes_and_expiry(world, client):
             create_api_key(s, s.get(User, world["user_id"]), "x", scopes="aliases:create root")
     with session_scope() as s:
         assert {k.name: k.scopes for k in s.scalars(select(ApiKey))}["bw"] == "aliases:create"
+
+
+def test_api_aliases_by_site_for_browser_extension(world, client):
+    from aliasd.services import SCOPE_PRESETS
+
+    with session_scope() as s:
+        key = create_api_key(s, s.get(User, world["user_id"]), "ext", scopes=SCOPE_PRESETS["extension"][1])[1]
+    h = {"Authorization": f"Bearer {key}"}
+    a = client.post("/api/v1/aliases", json={"site": "shop.cewe.de", "description": "Kundenkonto"}, headers=h)
+    assert a.status_code == 201 and a.json()["data"]["site"] == "cewe"
+    client.post("/api/v1/aliases", json={"site": "amazon.co.uk"}, headers=h)
+    client.post("/api/v1/aliases", json={"description": "ohne Seite"}, headers=h)
+
+    def emails(params):
+        r = client.get("/api/v1/aliases", params=params, headers=h)
+        assert r.status_code == 200
+        return [x["email"] for x in r.json()["data"]]
+
+    assert emails({"site": "https://www.cewe.de/login"}) == [a.json()["data"]["email"]]
+    assert len(emails({"site": "amazon.co.uk"})) == 1
+    assert emails({"site": "nothing.example"}) == []
+    assert emails({"site": "about:blank"}) == []
+    assert emails({"filter[search]": "KUNDEN"}) == [a.json()["data"]["email"]]
+    assert len(emails({})) == 4  # incl. the fixture alias
+    # the extension key may not change or delete anything
+    assert client.delete(f"/api/v1/aliases/{a.json()['data']['id']}", headers=h).status_code == 403

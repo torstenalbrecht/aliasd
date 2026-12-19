@@ -102,23 +102,39 @@ def _reverse_ip(ip: str) -> str:
     return ".".join(reversed(ip.split(".")))
 
 
+def _http_get(url: str) -> str:
+    import httpx
+
+    return httpx.get(url, timeout=8).raise_for_status().text
+
+
+def _tcp_connect(host: str, port: int) -> None:
+    import socket
+
+    with socket.create_connection((host, port), timeout=8):
+        pass
+
+
 # --- the doctor -------------------------------------------------------------------------------
 
 class Doctor:
-    def __init__(self, resolver=None, bl_resolver=None, cf=None, run=subprocess.run, offline=False):
+    def __init__(self, resolver=None, bl_resolver=None, cf=None, run=subprocess.run, offline=False,
+                 http_get=None, tcp_connect=None):
         self.st = get_settings()
         self.resolver = resolver
         self.bl_resolver = bl_resolver
         self.cf = cf
         self.run = run
         self.offline = offline
+        self.http_get = http_get or _http_get
+        self.tcp_connect = tcp_connect or _tcp_connect
         self.r = Report()
         self.db_down = False
 
     # every group is isolated: one crash must not hide the other results
     def check(self) -> Report:
         groups = (("Konfiguration", self.config), ("Datenbank", self.database), ("Dienste", self.services),
-                  ("Zertifikat", self.certificate), ("Verschlüsselung", self.encryption), ("DNS", self.dns), ("Blocklisten", self.blocklists),
+                  ("Zertifikat", self.certificate), ("Verschlüsselung", self.encryption), ("Netzwerk", self.network), ("DNS", self.dns), ("Blocklisten", self.blocklists),
                   ("Cloudflare", self.cloudflare))
         for name, fn in groups:
             if name in ("DNS", "Cloudflare") and self.db_down:
@@ -305,6 +321,35 @@ class Doctor:
         missing = [h for h in st.mail_hostname_list if h not in names]
         add(g, "Hostnamen im Zertifikat", WARN if missing else OK,
             f"fehlt: {', '.join(missing)}" if missing else ", ".join(sorted(names)), "`aliasd cert` erneut ausführen")
+
+    # --- outbound network -------------------------------------------------------------------
+
+    def network(self):
+        g, add, st = "Netzwerk", self.r.add, self.st
+        if self.offline:
+            add(g, "Verbindung nach außen", SKIP, "--offline")
+            return
+        try:
+            body = self.http_get("https://cloudflare.com/cdn-cgi/trace")
+            ip = next((ln[3:] for ln in body.splitlines() if ln.startswith("ip=")), "")
+            add(g, "HTTPS nach außen", OK, f"Absender-IP {ip or '?'}")
+            if st.public_ipv4 and ip and ":" not in ip:
+                add(g, "Absender-IP = ALIASD_PUBLIC_IPV4", OK if ip == st.public_ipv4 else FAIL, f"{ip} / {st.public_ipv4}",
+                    "Ausgehende Pakete bekommen die falsche IP: SNAT-Regel für die Docker-Netze auf "
+                    f"{st.public_ipv4} setzen und alte IPs vom Interface entfernen")
+        except Exception as e:
+            add(g, "HTTPS nach außen", FAIL, f"{type(e).__name__}: {e}"[:120],
+                "Container kommt nicht ins Internet: `docker run --rm busybox ping -c1 1.1.1.1`, "
+                "SNAT/Masquerade und ip_forward prüfen")
+        if os.environ.get("POSTFIX_RELAYHOST"):
+            return
+        try:
+            self.tcp_connect("gmail-smtp-in.l.google.com", 25)
+            add(g, "Port 25 nach außen", OK)
+        except Exception as e:
+            add(g, "Port 25 nach außen", FAIL, f"{type(e).__name__}: {e}"[:120],
+                "Ausgehende Mail bleibt in der Warteschlange: Firewall/Hoster sperrt Port 25 oder "
+                "die Absender-IP stimmt nicht – sonst POSTFIX_RELAYHOST nutzen")
 
     # --- DNS -----------------------------------------------------------------------------------------
 

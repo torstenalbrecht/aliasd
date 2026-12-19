@@ -41,6 +41,9 @@ def st(monkeypatch, tmp_path):
     monkeypatch.setattr(s, "base_url", "https://mail.example.com")
     monkeypatch.setattr(s, "cf_api_token", "")
     monkeypatch.setattr(s, "data_dir", str(tmp_path))
+    # never touch the network from tests
+    monkeypatch.setattr(doctor, "_http_get", lambda url: "ip=203.0.113.5\n")
+    monkeypatch.setattr(doctor, "_tcp_connect", lambda host, port: None)
     return s
 
 
@@ -113,3 +116,23 @@ def test_admin_without_second_factor_and_full_keys(st):
     r = doctor.Doctor(offline=True, run=fake_run("a RUNNING\n")).check()
     assert "boss@example.com" in status_of(r, "Admins mit zweitem Faktor").detail
     assert status_of(r, "API-Keys").status == doctor.WARN
+
+
+def test_network_wrong_source_ip_and_blocked_port(st):
+    def boom(*a):
+        raise TimeoutError("timed out")
+
+    r = doctor.Doctor(resolver=FakeResolver({}), bl_resolver=FakeResolver({}), run=fake_run("a RUNNING\n"),
+                      http_get=lambda url: "fl=1\nip=198.51.100.9\nts=1\n", tcp_connect=boom).check()
+    c = status_of(r, "Absender-IP = ALIASD_PUBLIC_IPV4")
+    assert c.status == doctor.FAIL and "198.51.100.9" in c.detail
+    assert status_of(r, "Port 25 nach außen").status == doctor.FAIL
+
+    r = doctor.Doctor(resolver=FakeResolver({}), bl_resolver=FakeResolver({}), run=fake_run("a RUNNING\n"),
+                      http_get=boom, tcp_connect=lambda h, p: None).check()
+    assert status_of(r, "HTTPS nach außen").status == doctor.FAIL
+    assert status_of(r, "Port 25 nach außen").status == doctor.OK
+
+    r = doctor.Doctor(resolver=FakeResolver({}), bl_resolver=FakeResolver({}), run=fake_run("a RUNNING\n"),
+                      http_get=lambda url: "ip=203.0.113.5\n", tcp_connect=lambda h, p: None).check()
+    assert status_of(r, "Absender-IP = ALIASD_PUBLIC_IPV4").status == doctor.OK

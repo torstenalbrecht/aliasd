@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %} · {{ _("Konten") }}{% endblock %}
+{% block content %}
+<h2>{{ _("Konten") }}</h2>
+<p class="muted">{{ _("Echte Postfächer auf diesem Server (IMAP {host}:993, SMTP :465/:587). Anmeldung in Mailprogrammen nur mit App-Passwörtern.", host=settings.mail_hostname_list[-1]) }}</p>
+
+{% if user.is_admin %}
+<article>
+  <form class="inline" hx-post="/accounts">
+    <input name="local" placeholder="name" required pattern="[a-z0-9._\-]+" style="flex:1">
+    <span>@</span>
+    <select name="domain">{% for d in domains %}<option>{{ d.domain }}</option>{% endfor %}</select>
+    <input name="name" placeholder="{{ _('Anzeigename') }}" style="flex:1">
+    <input name="owner" type="email" placeholder="{{ _('Besitzer (Login, leer = du)') }}" style="flex:1">
+    <input name="quota_mb" type="number" value="10240" min="1" style="width:7rem" title="{{ _('Quota in MB') }}">
+    <button type="submit">{{ _("Konto anlegen") }}</button>
+  </form>
+  {% if not domains %}<p class="muted">{{ _("Erst unter „Domains“ eine Postfach-Domain anlegen.") }}</p>{% endif %}
+</article>
+{% endif %}
+
+<table class="striped">
+  <thead><tr><th>{{ _("Adresse") }}</th><th>{{ _("Name") }}</th>{% if user.is_admin %}<th>{{ _("Besitzer") }}</th>{% endif %}<th>{{ _("Quota") }}</th><th>{{ _("App-Passwörter") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for a in accounts %}
+    <tr class="{% if not a.enabled %}disabled{% endif %}">
+      <td><code class="addr">{{ a.email }}</code>{% for x in a.addresses %}<br><span class="muted">+ {{ x.email }}</span>{% endfor %}</td>
+      <td>{{ a.name or "" }}</td>
+      {% if user.is_admin %}<td class="muted">{{ a.user.email }}</td>{% endif %}
+      <td>{{ (a.quota_mb / 1024)|round(1) }} GB</td>
+      <td>{{ a.app_passwords|length }}</td>
+      <td class="actions"><a href="/accounts/{{ a.id }}" role="button" class="outline secondary">{{ _("Öffnen") }}</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">{{ _("Noch keine Konten.") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

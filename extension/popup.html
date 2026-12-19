@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/icon-32.png" alt="">
+    <h1>aliasd</h1>
+    <a href="#" id="open-options" data-i18n-title="settings">⚙</a>
+  </header>
+
+  <section id="setup" hidden>
+    <p data-i18n="setupNeeded"></p>
+    <button class="primary" id="setup-button" data-i18n="openSettings"></button>
+  </section>
+
+  <section id="no-site" hidden><p class="muted" data-i18n="noWebsite"></p></section>
+
+  <section id="main" hidden>
+    <div class="muted" data-i18n="aliasFor"></div>
+    <div class="site" id="site"></div>
+
+    <form id="create">
+      <label for="domain" data-i18n="domain"></label>
+      <select id="domain"></select>
+      <label for="note" data-i18n="note"></label>
+      <input id="note" maxlength="200" data-i18n-placeholder="notePlaceholder">
+      <button class="primary" id="create-button" type="submit" data-i18n="create"></button>
+    </form>
+
+    <div class="result" id="result" hidden>
+      <span data-i18n="created"></span>
+      <code id="result-address"></code>
+      <div class="row">
+        <button id="fill" data-i18n="fill"></button>
+        <button id="copy" data-i18n="copy"></button>
+      </div>
+      <div class="muted" id="result-status"></div>
+    </div>
+
+    <div id="existing" hidden>
+      <details open>
+        <summary id="existing-title"></summary>
+        <ul class="aliases" id="existing-list"></ul>
+      </details>
+    </div>
+  </section>
+
+  <div class="error" id="error" hidden></div>
+</main>
+</body>
+</html>

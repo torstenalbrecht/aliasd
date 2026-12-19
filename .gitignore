@@ -4,3 +4,6 @@ __pycache__/
 secrets/
 data/
 .pytest_cache/
+*.rdb
+extension/dist/
+extension/build/

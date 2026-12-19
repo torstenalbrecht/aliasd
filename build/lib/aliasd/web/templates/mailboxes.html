@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %} · {{ _("Ziel-Postfächer") }}{% endblock %}
+{% block content %}
+<h2>{{ _("Ziel-Postfächer") }}</h2>
+<p class="muted">{{ _("Hierhin leiten deine Aliase weiter.") }}</p>
+<form class="inline" hx-post="/mailboxes" data-reset>
+  <input type="email" name="email" placeholder="{{ _('ich@mailbox.org') }}" required style="flex:1">
+  <button type="submit">{{ _("Postfach hinzufügen") }}</button>
+</form>
+
+{% for m in mailboxes %}
+<article id="mb-{{ m.id }}">
+  <header class="inline" style="display:flex;justify-content:space-between;align-items:center">
+    <strong>{{ m.email }}</strong>
+    <span>
+      {% if m.verified %}✅ {{ _("bestätigt") }}{% else %}⏳ {{ _("unbestätigt") }}
+        <button class="outline" hx-post="/mailboxes/{{ m.id }}/resend">{{ _("Mail erneut senden") }}</button>{% endif %}
+      <button class="outline contrast" hx-delete="/mailboxes/{{ m.id }}" hx-target="#mb-{{ m.id }}" hx-swap="outerHTML"
+              hx-confirm="{{ _('Postfach {email} entfernen?', email=m.email) }}">{{ _("Entfernen") }}</button>
+    </span>
+  </header>
+  <form hx-post="/mailboxes/{{ m.id }}/pgp">
+    <label>{{ _("Öffentlicher PGP-Schlüssel") }} {% if m.pgp_fingerprint %}<span class="muted">({{ m.pgp_fingerprint }})</span>{% endif %}
+      <textarea name="pgp_public_key" rows="3" placeholder="{{ _('-----BEGIN PGP PUBLIC KEY BLOCK-----  (leer = unverändert)') }}"></textarea>
+    </label>
+    <label><input type="checkbox" role="switch" name="pgp_enabled" {% if m.pgp_enabled %}checked{% endif %}>
+      {{ _("Weitergeleitete Mails verschlüsseln (PGP/MIME)") }}</label>
+    <button type="submit" class="secondary">{{ _("PGP speichern") }}</button>
+  </form>
+</article>
+{% else %}
+<p class="muted">{{ _("Noch kein Postfach.") }}</p>
+{% endfor %}
+{% endblock %}

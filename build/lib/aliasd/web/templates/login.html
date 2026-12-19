@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aliasd · {{ _("Anmelden") }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <script src="/static/passkey.js" defer></script>
+  <style>
+    main { max-width: 26rem; margin-top: 12vh; }
+    .flash { padding: .6rem 1rem; border-radius: var(--pico-border-radius); background: #f8d7da; color: #58151c; }
+    header { display: flex; justify-content: space-between; }
+    .lang { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
+    .lang a { padding: 0 .3rem; margin: 0; display: inline; }
+    .lang a[aria-current] { font-weight: bold; text-decoration: none; }
+  </style>
+</head>
+<body>
+<main class="container">
+  <article>
+    <header><span><strong>aliasd</strong> <span style="color:var(--pico-muted-color)">· {{ settings.hostname }}</span></span>
+      <ul style="margin:0;padding:0">{% include "_lang.html" %}</ul></header>
+    {% if error %}<p class="flash">{{ error }}</p>{% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>{{ _("E-Mail") }}
+        <input type="email" name="email" value="{{ email }}" autocomplete="username" required {% if not email %}autofocus{% endif %}>
+      </label>
+      <label>{{ _("Passwort") }}
+        <input type="password" name="password" autocomplete="current-password" required {% if email and not need_totp %}autofocus{% endif %}>
+      </label>
+      {% if need_totp %}
+      <label>{{ _("Code aus der Authenticator-App") }}
+        <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
+      </label>
+      <small>{{ _("Passwort bitte erneut eingeben – es wird nicht zwischengespeichert.") }}</small>
+      {% endif %}
+      <button type="submit">{{ _("Anmelden") }}</button>
+    </form>
+    <hr>
+    <button type="button" id="passkey-login" class="secondary" data-csrf="{{ csrf }}">{{ _("Mit Passkey / YubiKey anmelden") }}</button>
+    <p id="passkey-error" class="flash" hidden></p>
+  </article>
+</main>
+</body>
+</html>

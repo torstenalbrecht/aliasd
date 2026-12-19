@@ -9,6 +9,7 @@ as an all-in-one image, for Stalwart as well (mailboxes, IMAP, spam filter, DNS 
 - **PGP/MIME** encryption per mailbox
 - **Web UI** in English and German (FastAPI + HTMX) and **REST API**
 - **Bitwarden** generator: addy.io- and SimpleLogin-compatible endpoints
+- **Browser extension** for Firefox and Chrome: one click creates an alias for the current site and fills it in ([docs/EXTENSION.md](docs/EXTENSION.md))
 - **Login** with local users: password plus TOTP or **passkeys**; alternatively Cloudflare Access or OIDC (e.g. Entra ID)
 - **Scoped API keys** with expiry (e.g. "create only" for the password manager)
 - **Import from SimpleLogin** including existing reverse aliases and API keys
@@ -75,7 +76,8 @@ SimpleLogin import inside the container:
 ## CLI
 
 ```
-aliasd init-db | add-domain | remove-domain | add-user | set-password | add-mailbox | api-key
+aliasd init-db | add-domain | remove-domain | add-user | set-password | add-mailbox
+aliasd api-key <user> [--preset bitwarden|extension|read|manage|full] [--expires-days N]
 aliasd dkim-dns [--generate]
 aliasd import-simplelogin --dsn … --alias-domain … [--apply]
 aliasd add-account | app-password | dns [--apply] | cert | worker
@@ -94,6 +96,12 @@ Generator → Username → *Forwarded email alias*:
 - **SimpleLogin**: server URL `https://alias.example.com`, API key (imported SimpleLogin keys keep working)
 
 With Cloudflare Access in front: add a bypass policy for `/api/*`.
+
+## Browser extension
+
+`extension/` – Firefox and Chrome (Manifest V3). Create an API key with the permission
+"Browser extension (create + read)", install the extension, enter server and key. Details,
+permissions and signing for Firefox: [docs/EXTENSION.md](docs/EXTENSION.md).
 
 ## Development
 
@@ -117,6 +125,8 @@ pip install -e '.[dev]'
 pytest                                   # SQLite
 ALIASD_DATABASE_URL=postgresql+psycopg://… pytest   # against PostgreSQL
 ```
+
+Extension unit tests: `node --test extension/tests/*.test.mjs`.
 
 End-to-end mail server test against a running stack: `python tests/e2e_mailstack.py <account> <app-password>`.
 

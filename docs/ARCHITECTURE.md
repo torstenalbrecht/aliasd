@@ -125,6 +125,7 @@ and browser extensions. Keys carry scopes (`aliases:create`, `aliases:read`, `al
 | `GET/POST /api/v1/aliases/{id}/contacts` | own extension | contacts |
 | `POST /api/alias/random/new?hostname=… {note}` | SimpleLogin → Bitwarden forwarder "SimpleLogin" | create |
 | `GET /api/user_info` | SimpleLogin | any |
+| `GET /api/v1/aliases?site=…`, `?filter[search]=…` | own (browser extension) / addy.io | read |
 
 OpenAPI docs at `/api/docs`. **1Password** offers no configurable alias services (only Fastmail
 Masked Email) – create aliases there via UI/CLI/API.

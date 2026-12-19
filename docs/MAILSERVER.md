@@ -39,6 +39,7 @@ client :465/:587 ── login (app password) ── rspamd (DKIM signature) ─�
 - Submission: the sender must belong to the login (account, extra address or alias of the same owner).
 - Port 25: own addresses as sender are rejected (spoofing); local senders only via submission.
 - The client IP is removed from outgoing mail.
+- Undeliverable mail stays in the queue for **14 days** (Postfix default: 5) before it bounces, so a broken uplink does not lose forwarded mail.
 - rspamd signs **only** authenticated mail (`sign_local = false`); otherwise Docker NAT could make
   external mail look local.
 - GTUBE and high spam scores are rejected during the SMTP dialogue (no backscatter).
@@ -199,7 +200,7 @@ dc exec aliasd aliasd doctor --offline  # without DNS, blocklists, Cloudflare
 
 Checks configuration (secret, DKIM path, leftovers such as `RELAY_HOST`, `MX_BIND_IP` vs.
 `PUBLIC_IPV4`), database (schema revision, admins without a second factor, full-access API keys),
-services and mail queue (with the most common reason), encryption (mail key, plaintext mail left,
+services and mail queue (with the most common reason), outbound network (HTTPS and port 25 reachable, source IP of the containers = `ALIASD_PUBLIC_IPV4`), encryption (mail key, plaintext mail left,
 validating resolver for DANE), certificate (issuer, lifetime, hostnames), DNS per domain (A, PTR,
 MX, SPF, DKIM against the actual key, DMARC, TLSA, DNSSEC), blocklists through the local resolver
 and Cloudflare (token, zones, DNSSEC, tunnel). Every warning and error comes with a hint (in

@@ -3,45 +3,89 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>aliasd · {{ _("Anmelden") }}</title>
+  <meta name="robots" content="noindex">
+  <title>{{ _("Anmelden") }} · aliasd</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="stylesheet" href="/static/login.css">
   <script src="/static/passkey.js" defer></script>
-  <style>
-    main { max-width: 26rem; margin-top: 12vh; }
-    .flash { padding: .6rem 1rem; border-radius: var(--pico-border-radius); background: #f8d7da; color: #58151c; }
-    header { display: flex; justify-content: space-between; }
-    .lang { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
-    .lang a { padding: 0 .3rem; margin: 0; display: inline; }
-    .lang a[aria-current] { font-weight: bold; text-decoration: none; }
-  </style>
+  <script src="/static/login.js" defer></script>
 </head>
 <body>
-<main class="container">
-  <article>
-    <header><span><strong>aliasd</strong> <span style="color:var(--pico-muted-color)">· {{ settings.hostname }}</span></span>
-      <ul style="margin:0;padding:0">{% include "_lang.html" %}</ul></header>
-    {% if error %}<p class="flash">{{ error }}</p>{% endif %}
-    <form method="post" action="/login">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <label>{{ _("E-Mail") }}
-        <input type="email" name="email" value="{{ email }}" autocomplete="username" required {% if not email %}autofocus{% endif %}>
-      </label>
-      <label>{{ _("Passwort") }}
-        <input type="password" name="password" autocomplete="current-password" required {% if email and not need_totp %}autofocus{% endif %}>
-      </label>
-      {% if need_totp %}
-      <label>{{ _("Code aus der Authenticator-App") }}
-        <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
-      </label>
-      <small>{{ _("Passwort bitte erneut eingeben – es wird nicht zwischengespeichert.") }}</small>
-      {% endif %}
-      <button type="submit">{{ _("Anmelden") }}</button>
-    </form>
-    <hr>
-    <button type="button" id="passkey-login" class="secondary" data-csrf="{{ csrf }}">{{ _("Mit Passkey / YubiKey anmelden") }}</button>
-    <p id="passkey-error" class="flash" hidden></p>
-  </article>
-</main>
+<div class="shell">
+  <aside class="brand">
+    <div class="logo"><img src="/static/favicon.svg" alt="">aliasd</div>
+    <div>
+      <h1>{{ _("Deine Adressen. Dein Server.") }}</h1>
+      <ul>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>{{ _("Ein Alias für jede Website – deine echte Adresse bleibt privat.") }}</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+          <span>{{ _("Postfächer, Spamfilter und Verschlüsselung auf deinem eigenen Server.") }}</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l2 2M14 9l2 2"/></svg>
+          <span>{{ _("Anmeldung mit Passkey oder Zwei-Faktor-Code.") }}</span></li>
+      </ul>
+    </div>
+    <div class="host">{{ settings.hostname }}</div>
+  </aside>
+
+  <main class="panel">
+    <div class="topbar"><ul class="lang" aria-label="Language">{% for code in languages %}<li><a href="/lang/{{ code }}?next=/login" hreflang="{{ code }}" lang="{{ code }}"
+      title="{{ languages[code] }}" {% if code == lang %}aria-current="true"{% endif %}>{{ code|upper }}</a></li>{% endfor %}</ul></div>
+
+    <div class="center">
+      <div class="card">
+        {% if need_totp %}
+        <h2>{{ _("Bestätigung") }}</h2>
+        <p class="sub">{{ _("Gib den Code aus deiner Authenticator-App ein.") }}</p>
+        {% else %}
+        <h2>{{ _("Willkommen zurück") }}</h2>
+        <p class="sub">{{ _("Melde dich bei aliasd an.") }}</p>
+        {% endif %}
+
+        {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+        <p id="passkey-error" class="alert" role="alert" hidden></p>
+
+        {% if not need_totp %}
+        <button type="button" id="passkey-login" class="btn btn-primary" data-csrf="{{ csrf }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M3 21v-1a6 6 0 0 1 9.5-4.9"/><circle cx="18" cy="15" r="2.5"/><path d="M18 17.5V22M18 20h2"/></svg>
+          {{ _("Mit Passkey anmelden") }}
+        </button>
+        <div class="divider">{{ _("oder mit Passwort") }}</div>
+        {% endif %}
+
+        <form method="post" action="/login" autocomplete="on">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div class="field" {% if need_totp %}hidden{% endif %}>
+            <label for="email">{{ _("E-Mail") }}</label>
+            <div class="input"><input id="email" type="email" name="email" value="{{ email }}" autocomplete="username webauthn"
+              required {% if not email %}autofocus{% endif %}></div>
+          </div>
+          <div class="field">
+            <label for="password">{{ _("Passwort") }}</label>
+            <div class="input">
+              <input id="password" type="password" name="password" autocomplete="current-password" required
+                {% if email and not need_totp %}autofocus{% endif %}>
+              <button type="button" class="reveal" aria-controls="password" aria-pressed="false"
+                title="{{ _('Passwort anzeigen') }}" aria-label="{{ _('Passwort anzeigen') }}"
+                data-show="{{ _('Passwort anzeigen') }}" data-hide="{{ _('Passwort verbergen') }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          {% if need_totp %}
+          <p class="hint">{{ _("Passwort bitte erneut eingeben – es wird nicht zwischengespeichert.") }}</p>
+          <div class="field">
+            <label for="totp">{{ _("Code aus der Authenticator-App") }}</label>
+            <div class="input"><input id="totp" class="code" name="totp" inputmode="numeric" autocomplete="one-time-code"
+              pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="000000"></div>
+          </div>
+          {% endif %}
+          <button type="submit" class="btn {% if need_totp %}btn-primary{% else %}btn-outline{% endif %}">{{ _("Anmelden") }}</button>
+        </form>
+      </div>
+    </div>
+    <p class="footer">aliasd · <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a></p>
+  </main>
+</div>
 </body>
 </html>

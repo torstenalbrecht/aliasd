@@ -1,0 +1,137 @@
+{
+  "extName": {
+    "message": "aliasd – e-mail aliases"
+  },
+  "extDescription": {
+    "message": "Creates an alias address on your aliasd server for the current website with one click."
+  },
+  "actionTitle": {
+    "message": "Create an alias for this site"
+  },
+  "commandOpen": {
+    "message": "Open the aliasd popup"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "setupNeeded": {
+    "message": "Connect the extension to your aliasd server first."
+  },
+  "openSettings": {
+    "message": "Open settings"
+  },
+  "noWebsite": {
+    "message": "No alias can be created on this page. Open a website."
+  },
+  "aliasFor": {
+    "message": "New alias for"
+  },
+  "domain": {
+    "message": "Domain"
+  },
+  "note": {
+    "message": "Note (optional)"
+  },
+  "notePlaceholder": {
+    "message": "e.g. customer account"
+  },
+  "create": {
+    "message": "Create alias"
+  },
+  "created": {
+    "message": "New alias:"
+  },
+  "fill": {
+    "message": "Fill in page"
+  },
+  "copy": {
+    "message": "Copy"
+  },
+  "fillShort": {
+    "message": "Fill"
+  },
+  "copyShort": {
+    "message": "Copy"
+  },
+  "copiedShort": {
+    "message": "Copied ✓"
+  },
+  "copied": {
+    "message": "Copied to the clipboard."
+  },
+  "filled": {
+    "message": "Filled into the field."
+  },
+  "filledAndCopied": {
+    "message": "Filled in and copied to the clipboard."
+  },
+  "noField": {
+    "message": "No suitable input field found – the address is on the clipboard."
+  },
+  "existing": {
+    "message": "Already exist for this website ($1)"
+  },
+  "defaultNote": {
+    "message": "Website: $1"
+  },
+  "menuNewAlias": {
+    "message": "aliasd: Insert a new alias for this site"
+  },
+  "menuCreatedNotFilled": {
+    "message": "aliasd: created $1, but it could not be filled in."
+  },
+  "menuFailed": {
+    "message": "aliasd: could not create an alias – $1"
+  },
+  "errHttps": {
+    "message": "The server address must start with https://."
+  },
+  "errNotConfigured": {
+    "message": "Server and API key are missing – see settings."
+  },
+  "errNetwork": {
+    "message": "$1 cannot be reached."
+  },
+  "errUnauthorized": {
+    "message": "API key invalid, revoked or expired."
+  },
+  "errForbidden": {
+    "message": "The API key lacks the permission. Create a key with “Browser extension (create + read)”."
+  },
+  "errHttp": {
+    "message": "Server error (HTTP $1)."
+  },
+  "errNoDomain": {
+    "message": "No alias domain is set up for your account."
+  },
+  "optionsTitle": {
+    "message": "Connect aliasd"
+  },
+  "optionsIntro": {
+    "message": "Server address and API key of your aliasd. Create the key in the web interface under “API keys” (permissions: “Browser extension”). It is stored in this browser only."
+  },
+  "server": {
+    "message": "Server"
+  },
+  "apiKey": {
+    "message": "API key"
+  },
+  "apiKeyHint": {
+    "message": "Behind Cloudflare Access, /api/* needs a bypass policy."
+  },
+  "autoFill": {
+    "message": "Fill a new alias into the active input field automatically"
+  },
+  "saveAndTest": {
+    "message": "Save and test"
+  },
+  "connected": {
+    "message": "Connected as $1. Alias domains: $2"
+  },
+  "howToUse": {
+    "message": "How it works"
+  },
+  "howToUseText": {
+    "message": "On a website, click the aliasd icon (or Alt+Shift+A) → “Create alias”. The address is copied and filled into the e-mail field. Or right-click an input field → “aliasd: Insert a new alias for this site”."
+  }
+}

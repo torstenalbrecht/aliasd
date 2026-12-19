@@ -1,0 +1,137 @@
+{
+  "extName": {
+    "message": "aliasd – E-Mail-Aliase"
+  },
+  "extDescription": {
+    "message": "Legt mit einem Klick eine Alias-Adresse auf deinem aliasd-Server für die aktuelle Website an."
+  },
+  "actionTitle": {
+    "message": "Alias für diese Seite anlegen"
+  },
+  "commandOpen": {
+    "message": "aliasd-Popup öffnen"
+  },
+  "settings": {
+    "message": "Einstellungen"
+  },
+  "setupNeeded": {
+    "message": "Verbinde die Erweiterung zuerst mit deinem aliasd-Server."
+  },
+  "openSettings": {
+    "message": "Einstellungen öffnen"
+  },
+  "noWebsite": {
+    "message": "Auf dieser Seite kann kein Alias angelegt werden. Öffne eine Website."
+  },
+  "aliasFor": {
+    "message": "Neuer Alias für"
+  },
+  "domain": {
+    "message": "Domain"
+  },
+  "note": {
+    "message": "Notiz (optional)"
+  },
+  "notePlaceholder": {
+    "message": "z. B. Kundenkonto"
+  },
+  "create": {
+    "message": "Alias anlegen"
+  },
+  "created": {
+    "message": "Neuer Alias:"
+  },
+  "fill": {
+    "message": "In Seite einfügen"
+  },
+  "copy": {
+    "message": "Kopieren"
+  },
+  "fillShort": {
+    "message": "Einfügen"
+  },
+  "copyShort": {
+    "message": "Kopieren"
+  },
+  "copiedShort": {
+    "message": "Kopiert ✓"
+  },
+  "copied": {
+    "message": "In die Zwischenablage kopiert."
+  },
+  "filled": {
+    "message": "In das Feld eingefügt."
+  },
+  "filledAndCopied": {
+    "message": "Eingefügt und in die Zwischenablage kopiert."
+  },
+  "noField": {
+    "message": "Kein passendes Eingabefeld gefunden – die Adresse ist in der Zwischenablage."
+  },
+  "existing": {
+    "message": "Schon vorhanden für diese Website ($1)"
+  },
+  "defaultNote": {
+    "message": "Website: $1"
+  },
+  "menuNewAlias": {
+    "message": "aliasd: Neuen Alias für diese Seite einfügen"
+  },
+  "menuCreatedNotFilled": {
+    "message": "aliasd: $1 angelegt, konnte aber nicht eingefügt werden."
+  },
+  "menuFailed": {
+    "message": "aliasd: Alias konnte nicht angelegt werden – $1"
+  },
+  "errHttps": {
+    "message": "Die Server-Adresse muss mit https:// beginnen."
+  },
+  "errNotConfigured": {
+    "message": "Server und API-Key fehlen – siehe Einstellungen."
+  },
+  "errNetwork": {
+    "message": "$1 ist nicht erreichbar."
+  },
+  "errUnauthorized": {
+    "message": "API-Key ungültig, widerrufen oder abgelaufen."
+  },
+  "errForbidden": {
+    "message": "Dem API-Key fehlt das Recht dafür. Lege einen Key mit „Browser-Erweiterung (anlegen + lesen)“ an."
+  },
+  "errHttp": {
+    "message": "Fehler vom Server (HTTP $1)."
+  },
+  "errNoDomain": {
+    "message": "Für dein Konto ist keine Alias-Domain eingerichtet."
+  },
+  "optionsTitle": {
+    "message": "aliasd verbinden"
+  },
+  "optionsIntro": {
+    "message": "Server-Adresse und API-Key deines aliasd. Den Key legst du in der Weboberfläche unter „API-Keys“ an (Rechte: „Browser-Erweiterung“). Er wird nur in diesem Browser gespeichert."
+  },
+  "server": {
+    "message": "Server"
+  },
+  "apiKey": {
+    "message": "API-Key"
+  },
+  "apiKeyHint": {
+    "message": "Hinter Cloudflare Access braucht /api/* eine Bypass-Policy."
+  },
+  "autoFill": {
+    "message": "Neuen Alias automatisch in das aktive Eingabefeld einfügen"
+  },
+  "saveAndTest": {
+    "message": "Speichern und testen"
+  },
+  "connected": {
+    "message": "Verbunden als $1. Alias-Domains: $2"
+  },
+  "howToUse": {
+    "message": "So funktioniert's"
+  },
+  "howToUseText": {
+    "message": "Auf einer Website auf das aliasd-Symbol klicken (oder Alt+Umschalt+A) → „Alias anlegen“. Die Adresse wird kopiert und in das E-Mail-Feld eingefügt. Oder Rechtsklick in ein Eingabefeld → „aliasd: Neuen Alias für diese Seite einfügen“."
+  }
+}

@@ -42,11 +42,24 @@ EN = {
     "Ungültiger Name": "Invalid name",
 
     # login
-    "Anmelden": "Log in",
+    "Anmelden": "Sign in",
     "Code aus der Authenticator-App": "Code from your authenticator app",
     "Passwort bitte erneut eingeben – es wird nicht zwischengespeichert.":
         "Please enter your password again – it is not stored in between.",
-    "Mit Passkey / YubiKey anmelden": "Log in with passkey / YubiKey",
+    "Mit Passkey anmelden": "Sign in with a passkey",
+    "oder mit Passwort": "or with your password",
+    "Willkommen zurück": "Welcome back",
+    "Melde dich bei aliasd an.": "Sign in to aliasd.",
+    "Bestätigung": "Verification",
+    "Gib den Code aus deiner Authenticator-App ein.": "Enter the code from your authenticator app.",
+    "Passwort anzeigen": "Show password",
+    "Passwort verbergen": "Hide password",
+    "Deine Adressen. Dein Server.": "Your addresses. Your server.",
+    "Ein Alias für jede Website – deine echte Adresse bleibt privat.":
+        "An alias for every website – your real address stays private.",
+    "Postfächer, Spamfilter und Verschlüsselung auf deinem eigenen Server.":
+        "Mailboxes, spam filtering and encryption on your own server.",
+    "Anmeldung mit Passkey oder Zwei-Faktor-Code.": "Sign in with a passkey or a two-factor code.",
     "Zu viele Fehlversuche. Bitte 15 Minuten warten.": "Too many failed attempts. Please wait 15 minutes.",
     "E-Mail oder Passwort falsch.": "Wrong e-mail or password.",
     "Für dieses Konto ist ein Passkey eingerichtet. Bitte „Mit Passkey anmelden“.":
@@ -234,6 +247,7 @@ EN = {
     "Bei Cloudflare Access muss der Pfad /api/* per Bypass-Policy freigegeben sein.":
         "With Cloudflare Access, the path /api/* needs a bypass policy.",
     "Bitwarden / Passwortmanager (nur anlegen)": "Bitwarden / password manager (create only)",
+    "Browser-Erweiterung (anlegen + lesen)": "Browser extension (create + read)",
     "Nur lesen": "Read only",
     "Aliase verwalten": "Manage aliases",
     "Vollzugriff": "Full access",

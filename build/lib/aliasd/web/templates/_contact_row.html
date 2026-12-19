@@ -1,0 +1,8 @@
+<tr id="contact-{{ c.id }}" class="{% if c.blocked %}disabled{% endif %} {% if new %}new{% endif %}">
+  <td>{{ c.name or "" }} <span class="muted">{{ c.website_email }}</span></td>
+  <td><code class="addr">{{ c.reply_email }}</code></td>
+  <td class="actions">
+    <button class="outline" hx-post="/contacts/{{ c.id }}/toggle" hx-target="#contact-{{ c.id }}" hx-swap="outerHTML">
+      {{ _("Entsperren") if c.blocked else _("Sperren") }}</button>
+  </td>
+</tr>

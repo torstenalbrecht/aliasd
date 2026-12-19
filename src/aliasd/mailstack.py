@@ -231,6 +231,10 @@ def postfix_main(postfix_dir: Path) -> dict[str, str]:
         "smtpd_sasl_type": "dovecot",
         "smtpd_sasl_path": "private/auth",
         "smtp_tls_security_level": "may",
+        # keep undeliverable mail for two weeks (default 5 days): a broken uplink or
+        # firewall must not turn forwarded mail into bounces before anyone notices
+        "maximal_queue_lifetime": "14d",
+        "bounce_queue_lifetime": "14d",
         "smtp_tls_CAfile": "/etc/ssl/certs/ca-certificates.crt",
         "smtp_tls_loglevel": "1",
         "maillog_file": "/dev/stdout",

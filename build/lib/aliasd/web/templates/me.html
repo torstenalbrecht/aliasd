@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %} · {{ _("Mein Zugang") }}{% endblock %}
+{% block content %}
+<h2>{{ _("Mein Zugang") }}</h2>
+<p>{{ user.email }}{% if user.is_admin %} · {{ _("Admin") }}{% endif %}</p>
+
+{% if local %}
+{% if need_2fa %}
+<p class="flash error">{{ _("Als Admin brauchst du einen zweiten Faktor. Richte unten einen Passkey (z. B. YubiKey) oder TOTP ein, danach ist die restliche Oberfläche wieder erreichbar.") }}</p>
+{% endif %}
+<article id="passkeys">
+  <header><strong>{{ _("Passkeys und Sicherheitsschlüssel") }}</strong></header>
+  <p class="muted">{{ _("Anmeldung ohne Passwort, mit PIN oder Fingerabdruck am Gerät. Schutz gegen Phishing.") }}
+    {{ _("Gebunden an") }} <code>{{ settings.base_url }}</code>.</p>
+  {% if user.passkeys %}
+  <table class="striped"><tbody>
+    {% for pk in user.passkeys %}
+    <tr id="pk-{{ pk.id }}"><td>{{ pk.name }}</td>
+      <td class="muted">{{ _("angelegt {date}", date=pk.created_at|d) }}{% if pk.last_used_at %}, {{ _("zuletzt {date}", date=pk.last_used_at|d) }}{% endif %}</td>
+      <td class="actions"><button class="outline contrast" hx-delete="/me/passkeys/{{ pk.id }}" hx-target="#pk-{{ pk.id }}"
+        hx-swap="outerHTML" hx-confirm="{{ _('Passkey „{name}“ entfernen?', name=pk.name) }}">{{ _("Entfernen") }}</button></td></tr>
+    {% endfor %}
+  </tbody></table>
+  {% if not user.totp_secret %}<p class="muted">{{ _("Ohne TOTP ist die Anmeldung nur noch per Passkey möglich. Richte am besten einen zweiten Schlüssel als Reserve ein.") }}</p>{% endif %}
+  {% endif %}
+  <div class="inline">
+    <input id="passkey-name" placeholder="{{ _('z. B. YubiKey 5C') }}" style="flex:1">
+    <button type="button" id="passkey-add" data-csrf="{{ csrf }}">{{ _("Passkey hinzufügen") }}</button>
+  </div>
+  <p id="passkey-error" class="flash" hidden></p>
+</article>
+
+<article>
+  <header><strong>{{ _("Passwort ändern") }}</strong></header>
+  <form hx-post="/me/password" data-reset>
+    <label>{{ _("Aktuelles Passwort") }} <input type="password" name="current" autocomplete="current-password" required></label>
+    <label>{{ _("Neues Passwort (mind. {n} Zeichen)", n=settings.password_min_length) }}
+      <input type="password" name="new" autocomplete="new-password" minlength="{{ settings.password_min_length }}" required></label>
+    <label>{{ _("Neues Passwort wiederholen") }} <input type="password" name="repeat" autocomplete="new-password" required></label>
+    <button type="submit">{{ _("Ändern") }}</button>
+  </form>
+</article>
+
+<article id="totp">
+  <header><strong>{{ _("Zwei-Faktor-Anmeldung (TOTP)") }}</strong></header>
+  {% if user.totp_secret %}
+    <p>✅ {{ _("Aktiv. Beim Login wird ein Code aus deiner Authenticator-App abgefragt.") }}</p>
+    <form hx-post="/me/totp/disable" class="inline">
+      <input type="password" name="password" placeholder="{{ _('Passwort zur Bestätigung') }}" required style="flex:1">
+      <button type="submit" class="outline contrast">{{ _("2FA ausschalten") }}</button>
+    </form>
+  {% else %}
+    <p>{{ _("Aus. Empfohlen, weil die Oberfläche über das Internet erreichbar ist. Funktioniert mit jeder Authenticator-App (z. B. 1Password, Aegis, Google Authenticator).") }}</p>
+    <button hx-post="/me/totp/start" hx-target="#totp" hx-swap="innerHTML">{{ _("2FA einrichten") }}</button>
+  {% endif %}
+</article>
+{% else %}
+<p class="muted">{{ _("Die Anmeldung läuft über Cloudflare Access. Passwort und 2FA werden dort verwaltet.") if settings.auth_mode == "cloudflare" else _("Die Anmeldung läuft über den Identity Provider. Passwort und 2FA werden dort verwaltet.") }}</p>
+{% endif %}
+{% endblock %}

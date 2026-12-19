@@ -217,12 +217,22 @@ def cmd_add_mailbox(user_email: str, mailbox: str, verified: bool = True):
 
 
 @app.command("api-key")
-def cmd_api_key(user_email: str, name: str = "cli"):
+def cmd_api_key(
+    user_email: str,
+    name: str = "cli",
+    preset: str = typer.Option("full", help="bitwarden | extension | read | manage | full"),
+    expires_days: int = typer.Option(0, help="0 = never"),
+):
+    """Create an API key and print it (shown only once)."""
+    from .services import SCOPE_PRESETS
+
+    if preset not in SCOPE_PRESETS:
+        raise typer.BadParameter(f"preset must be one of {', '.join(SCOPE_PRESETS)}")
     with session_scope() as s:
         u = s.scalar(select(User).where(User.email == norm(user_email)))
         if not u:
             raise typer.BadParameter("unknown user")
-        _, raw = create_api_key(s, u, name)
+        _, raw = create_api_key(s, u, name, scopes=SCOPE_PRESETS[preset][1], expires_days=expires_days or None)
     typer.echo(raw)
 
 
