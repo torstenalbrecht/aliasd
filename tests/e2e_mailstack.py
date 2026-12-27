@@ -81,33 +81,33 @@ try:
         check(f"IMAP: '{s}' im Posteingang", s in subs)
     c.select("INBOX")
     _, folders = c.list()
-    check("Sonderordner angelegt", all(f.encode() in b"".join(folders) for f in ("Junk", "Sent", "Trash")))
+    check("special folders created", all(f.encode() in b"".join(folders) for f in ("Junk", "Sent", "Trash")))
     _, q = c.getquotaroot("INBOX")
-    check("Quota aktiv", "STORAGE" in str(q), str(q[-1]))
+    check("quota active", "STORAGE" in str(q), str(q[-1]))
 except Exception as e:
-    check("IMAP-Login mit App-Passwort", False, repr(e))
+    check("IMAP login with app password", False, repr(e))
 try:
     imaplib.IMAP4_SSL("127.0.0.1", 993, ssl_context=CTX).login(ACCOUNT, "falsch-falsch")
-    check("falsches Passwort abgelehnt", False)
+    check("wrong password refused", False)
 except imaplib.IMAP4.error:
-    check("falsches Passwort abgelehnt", True)
+    check("wrong password refused", True)
 
 # 3. spam (GTUBE) rejected at SMTP time
 gtube = "XJS*C4JDBQADN1.NSBN3*2IDNEN*GTUBE-STANDARD-ANTI-UBE-TEST-EMAIL*C.34X"
 try:
     mx_send(mail("spam@sender.example", ACCOUNT, "Spam", gtube), "spam@sender.example", ACCOUNT)
-    check("GTUBE abgewiesen", False)
+    check("GTUBE rejected", False)
 except smtplib.SMTPDataError as e:
-    check("GTUBE abgewiesen", e.smtp_code == 554, e.smtp_error.decode()[:60])
+    check("GTUBE rejected", e.smtp_code == 554, e.smtp_error.decode()[:60])
 
 # 4. spoofed envelope sender of a local address on port 25 -> rejected
 try:
     mx_send(mail(ACCOUNT, ACCOUNT, "spoof"), ACCOUNT, ACCOUNT)
-    check("Spoof eigener Absender (Port 25) abgewiesen", False)
+    check("spoofed own sender (port 25) rejected", False)
 except smtplib.SMTPRecipientsRefused as e:
-    check("Spoof eigener Absender (Port 25) abgewiesen", True, str(list(e.recipients.values())[0])[:70])
+    check("spoofed own sender (port 25) rejected", True, str(list(e.recipients.values())[0])[:70])
 except smtplib.SMTPSenderRefused as e:
-    check("Spoof eigener Absender (Port 25) abgewiesen", True, str(e.smtp_code))
+    check("spoofed own sender (port 25) rejected", True, str(e.smtp_code))
 
 # 5. submission: send out, DKIM by rspamd, client IP removed
 t1 = time.time()
@@ -117,19 +117,19 @@ with smtplib.SMTP("127.0.0.1", 587) as s:
     s.send_message(mail(f"Toddi <{ACCOUNT}>", "friend@outside.example", "E2E raus"))
     try:
         s.send_message(mail("ceo@other.example", "friend@outside.example", "fremder Absender"))
-        check("Submission: fremder Absender abgewiesen", False)
+        check("Submission: foreign sender rejected", False)
     except (smtplib.SMTPSenderRefused, smtplib.SMTPRecipientsRefused) as e:
-        check("Submission: fremder Absender abgewiesen", "553" in str(e) or getattr(e, "smtp_code", 0) == 553)
+        check("Submission: foreign sender rejected", "553" in str(e) or getattr(e, "smtp_code", 0) == 553)
         s.rset()
     # send-as alias of the same user
     s.send_message(mail("shop@alias.test", "friend@outside.example", "E2E als Alias"))
 time.sleep(3)
 out = {email.message_from_bytes(p.read_bytes(), policy=default)["Subject"]: p for p in sink_files(t1)}
 raw = out.get("E2E raus").read_bytes() if "E2E raus" in out else b""
-check("Submission ausgeliefert", bool(raw))
-check("DKIM-signiert (rspamd)", b"DKIM-Signature:" in raw and f"d={dom}".encode() in raw)
-check("Client-IP entfernt (kein ESMTPSA-Received)", b"ESMTPSA" not in raw)
-check("Send-as-Alias erlaubt", "E2E als Alias" in out)
+check("submission delivered", bool(raw))
+check("DKIM-signed (rspamd)", b"DKIM-Signature:" in raw and f"d={dom}".encode() in raw)
+check("client IP removed (no ESMTPSA Received)", b"ESMTPSA" not in raw)
+check("send as alias allowed", "E2E als Alias" in out)
 
 # 6. reply via reverse alias from the account (DKIM verified locally)
 fwd = [p for p in SINK.glob("*.eml")]
@@ -146,10 +146,10 @@ time.sleep(4)
 reply = [p for p in sink_files(t2) if b"news@shop.example" in p.read_bytes()[:2000]]
 if reply:
     r = email.message_from_bytes(reply[0].read_bytes(), policy=default)
-    check("Antwort über Reverse-Alias", r["From"].addresses[0].addr_spec == "shop@alias.test", str(r["From"]))
-    check("Antwort ohne Kontoadresse", ACCOUNT.encode() not in reply[0].read_bytes())
+    check("reply via reverse alias", r["From"].addresses[0].addr_spec == "shop@alias.test", str(r["From"]))
+    check("reply without account address", ACCOUNT.encode() not in reply[0].read_bytes())
 else:
-    check("Antwort über Reverse-Alias", False, f"ra={ra}")
+    check("reply via reverse alias", False, f"ra={ra}")
 
-print(f"\n{sum(results)}/{len(results)} bestanden")
+print(f"\n{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)

@@ -53,7 +53,7 @@ class StalwartAPI:
     def _get(self, path: str, **params):
         r = self.http.get(path, params=params)
         if r.status_code in (401, 403):
-            raise StalwartAPIError(f"{path}: HTTP {r.status_code} – Admin-Zugang prüfen")
+            raise StalwartAPIError(f"{path}: HTTP {r.status_code} – check the admin login")
         r.raise_for_status()
         data = r.json()
         if "error" in data and "data" not in data:
@@ -83,14 +83,14 @@ class StalwartAPI:
         }
         r = self.http.post("/jmap/", json=body)
         if r.status_code in (401, 403):
-            raise StalwartAPIError(f"/jmap/: HTTP {r.status_code} – Admin-Zugang oder API-Key prüfen")
+            raise StalwartAPIError(f"/jmap/: HTTP {r.status_code} – check the admin login or API key")
         r.raise_for_status()
         for name, args, _ in r.json().get("methodResponses", []):
             if name == "error":
                 raise StalwartAPIError(f"JMAP x:{obj}: {args.get('type')} {args.get('description', '')}".strip())
             if name == f"x:{obj}/get":
                 return args.get("list", [])
-        raise StalwartAPIError(f"JMAP x:{obj}/get: keine Antwort")
+        raise StalwartAPIError(f"JMAP x:{obj}/get: no response")
 
     # --- detection ------------------------------------------------------------------------------
 
@@ -122,7 +122,7 @@ class StalwartAPI:
             return self._generation
         except (httpx.HTTPStatusError, ValueError) as e:
             tried.append(f"/jmap/: {e.__class__.__name__}")
-        raise StalwartAPIError("Keine bekannte Stalwart-API gefunden (" + "; ".join(tried) + ")")
+        raise StalwartAPIError("No known Stalwart API found (" + "; ".join(tried) + ")")
 
     @property
     def generation(self) -> str:
@@ -242,4 +242,4 @@ def migrate_mail(account: str, host: str, user: str, password: str, run=subproce
     proc = run(doveadm_command(account, host, user, password, **kw), capture_output=True, text=True)
     if proc.returncode not in (0, 2):  # 2 = finished, but changes during sync -> run again
         raise RuntimeError((proc.stderr or proc.stdout).strip()[-1000:] or f"doveadm exit {proc.returncode}")
-    return "ok" if proc.returncode == 0 else "ok (bitte erneut laufen lassen, Postfach hat sich währenddessen geändert)"
+    return "ok" if proc.returncode == 0 else "ok (please run it again, the mailbox changed in the meantime)"

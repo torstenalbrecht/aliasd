@@ -171,16 +171,16 @@ def ensure_dnssec(cf: Cloudflare, zone: dict, res: Result, dry_run: bool) -> Non
         info = cf.dnssec(zone["id"])
         status = info.get("status", "disabled")
         if status == "disabled":
-            res.actions.append({"action": "create", "type": "DNSSEC", "name": zone["name"], "detail": "aktivieren"})
+            res.actions.append({"action": "create", "type": "DNSSEC", "name": zone["name"], "detail": "enable"})
             if dry_run:
                 return
             info = cf.enable_dnssec(zone["id"])
             status = info.get("status", "pending")
         ds = info.get("ds") or ""
         if status == "active":
-            res.actions.append({"action": "ok", "type": "DNSSEC", "name": zone["name"], "detail": "aktiv"})
+            res.actions.append({"action": "ok", "type": "DNSSEC", "name": zone["name"], "detail": "active"})
         else:
-            res.errors.append(f"DNSSEC {zone['name']}: Status {status} – DS-Record beim Registrar eintragen: {ds}")
+            res.errors.append(f"DNSSEC {zone['name']}: status {status} – add the DS record at your registrar: {ds}")
     except CloudflareError as e:
         res.errors.append(f"DNSSEC {zone['name']}: {e}")
 
@@ -226,7 +226,7 @@ def apply_want(cf: Cloudflare, zone_id: str, w: Want, res: Result, dry_run: bool
 
     if w.mode == "create_only":
         if any(txt_norm(r.get("content", "")).startswith(w.content.split(";")[0]) for r in existing):
-            res.add("ok", w, "vorhanden, nicht verändert")
+            res.add("ok", w, "exists, not changed")
             return
         res.add("create", w, w.content)
         if not dry_run:
@@ -261,7 +261,7 @@ def reconcile_wants(cf: Cloudflare, label: str, wants: list[Want], dry_run: bool
         try:
             zone = cf.zone_for(w.name)
             if zone is None:
-                res.errors.append(f"{w.name}: keine Cloudflare-Zone gefunden")
+                res.errors.append(f"{w.name}: no Cloudflare zone found")
                 continue
             apply_want(cf, zone["id"], w, res, dry_run)
         except CloudflareError as e:
@@ -291,9 +291,9 @@ def reconcile_all(s: Session, cf: Cloudflare | None = None, dry_run: bool = Fals
     if not st.cf_api_token and cf is None:
         return []
     cf = cf or Cloudflare(st.cf_api_token)
-    host = reconcile_wants(cf, "Mailserver-Hostnamen", host_records() + tlsa_records(), dry_run)
+    host = reconcile_wants(cf, "mail server hostnames", host_records() + tlsa_records(), dry_run)
     if st.dane and not tlsa_311():
-        host.errors.append("DANE: noch kein Let's-Encrypt-Zertifikat, TLSA wird nach der Ausstellung gesetzt")
+        host.errors.append("DANE: no Let's Encrypt certificate yet, TLSA is set once it has been issued")
     results = [host]
     domains = list(s.scalars(select(Domain).where(Domain.active, Domain.dns_managed).order_by(Domain.domain)))
     for d in domains:

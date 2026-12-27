@@ -255,11 +255,11 @@ def _hash(key: str) -> str:
 
 
 API_SCOPES = {
-    "aliases:create": "Aliase anlegen",
-    "aliases:read": "Aliase lesen",
-    "aliases:write": "Aliase ändern, (de)aktivieren, löschen",
-    "contacts": "Kontakte und Reverse-Aliase",
-    "full": "Vollzugriff",
+    "aliases:create": "create aliases",
+    "aliases:read": "read aliases",
+    "aliases:write": "change, enable/disable, delete aliases",
+    "contacts": "contacts and reverse aliases",
+    "full": "full access",
 }
 SCOPE_PRESETS = {
     "bitwarden": ("Bitwarden / Passwortmanager (nur anlegen)", "aliases:create"),

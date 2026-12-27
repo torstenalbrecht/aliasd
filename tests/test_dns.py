@@ -198,7 +198,7 @@ def test_dane_tlsa_and_dnssec(cfg, fake, tmp_path, monkeypatch):
     # DNSSEC switched on for both zones, DS reported while pending
     assert set(fake.dnssec_status.values()) == {"pending"} and len(fake.dnssec_status) == 2
     sec = [r for r in res if r.domain == "DNSSEC"][0]
-    assert any("DS-Record beim Registrar" in e for e in sec.errors)
+    assert any("DS record at your registrar" in e for e in sec.errors)
 
     writes = fake.writes
     for z in fake.dnssec_status:
@@ -217,4 +217,4 @@ def test_dane_skips_self_signed(cfg, fake, tmp_path, monkeypatch):
     monkeypatch.setattr(cfg, "data_dir", str(tmp_path / "nothing"))
     res = run(fake)
     assert not fake.find("_25._tcp.mx01.example.com", "TLSA")
-    assert any("noch kein Let's-Encrypt" in e for e in res[0].errors)
+    assert any("no Let's Encrypt certificate yet" in e for e in res[0].errors)

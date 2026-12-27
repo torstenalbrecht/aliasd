@@ -79,6 +79,6 @@ def init_db() -> str:
     if "alembic_version" not in tables and "users" in tables:
         _adopt_legacy_schema(engine)
         command.stamp(cfg, "head")
-        return "bestehende Datenbank übernommen und auf den neuesten Stand gebracht"
+        return "existing database adopted and brought up to date"
     command.upgrade(cfg, "head")
-    return "Datenbank auf dem neuesten Stand"
+    return "database is up to date"

@@ -11,7 +11,7 @@ for pair in ALIASD_SMTP_LISTEN_HOST=127.0.0.1 ALIASD_SMTP_LISTEN_PORT=20381 \
   name=${pair%%=*}; want=${pair#*=}
   eval "have=\${$name:-}"
   if [ -n "$have" ] && [ "$have" != "$want" ]; then
-    echo "aliasd: WARNUNG: $name=$have aus .env ignoriert, im All-in-one-Image gilt $want (Zeile aus .env löschen)" >&2
+    echo "aliasd: WARNING: $name=$have from .env ignored, the all-in-one image uses $want (delete the line from .env)" >&2
   fi
   export "$name=$want"
 done
@@ -23,8 +23,8 @@ export ALIASD_DKIM_PRIVATE_KEY_PATH
 case "$ALIASD_DKIM_PRIVATE_KEY_PATH" in
   "$DATA"/*) ;;
   *)
-    echo "aliasd: FEHLER: ALIASD_DKIM_PRIVATE_KEY_PATH=$ALIASD_DKIM_PRIVATE_KEY_PATH liegt nicht im Datenvolume $DATA." >&2
-    echo "aliasd: Ein Schlüssel dort ginge beim Neustart verloren. In .env auf $DATA/dkim.key setzen oder die Zeile löschen." >&2
+    echo "aliasd: ERROR: ALIASD_DKIM_PRIVATE_KEY_PATH=$ALIASD_DKIM_PRIVATE_KEY_PATH is not in the data volume $DATA." >&2
+    echo "aliasd: A key there would be lost on restart. Set it to $DATA/dkim.key in .env or delete the line." >&2
     exit 1
     ;;
 esac
@@ -32,7 +32,7 @@ if [ ! -s "$ALIASD_DKIM_PRIVATE_KEY_PATH" ]; then
   echo "aliasd: generating DKIM key at $ALIASD_DKIM_PRIVATE_KEY_PATH"
   mkdir -p "$(dirname "$ALIASD_DKIM_PRIVATE_KEY_PATH")"
   if ! err=$(openssl genrsa -out "$ALIASD_DKIM_PRIVATE_KEY_PATH" 2048 2>&1); then
-    echo "aliasd: FEHLER beim Erzeugen des DKIM-Schlüssels: $err" >&2
+    echo "aliasd: ERROR while creating the DKIM key: $err" >&2
     exit 1
   fi
 fi

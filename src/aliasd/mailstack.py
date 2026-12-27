@@ -109,9 +109,9 @@ def ensure_mta_db_role() -> str:
     url = make_url(st.database_url)
     if not role or not url.drivername.startswith("postgresql"):
         _mta_creds = None
-        return "Postfix/Dovecot nutzen den Haupt-DB-Benutzer"
+        return "Postfix/Dovecot use the main DB user"
     if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", role):
-        raise ValueError(f"ALIASD_MTA_DB_USER ungültig: {role!r}")
+        raise ValueError(f"ALIASD_MTA_DB_USER is invalid: {role!r}")
 
     pw_file = Path(st.data_dir) / "mta-db-password"
     if pw_file.exists() and re.fullmatch(r"[0-9a-f]{40}", pw_file.read_text().strip()):
@@ -139,9 +139,9 @@ def ensure_mta_db_role() -> str:
         reason = str(getattr(e, "orig", None) or type(e).__name__).splitlines()[0]
         logging.getLogger("aliasd").warning("read-only DB role %s not possible: %s", role, reason)
         _mta_creds = None
-        return f"WARNUNG: lesende DB-Rolle nicht möglich ({reason}), Haupt-DB-Benutzer wird genutzt"
+        return f"WARNING: read-only DB role not possible ({reason}), using the main DB user"
     _mta_creds = {"user": role, "password": pw}
-    return f"Postfix/Dovecot lesen die DB als {role} (nur SELECT auf {len(MTA_TABLES)} Tabellen)"
+    return f"Postfix/Dovecot read the DB as {role} (SELECT only on {len(MTA_TABLES)} tables)"
 
 
 def _mta_db() -> dict:

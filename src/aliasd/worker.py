@@ -17,7 +17,7 @@ def run_once_dns() -> None:
         for r in reconcile_all(s):
             changes = [a for a in r.actions if a["action"] != "ok"]
             if changes or r.errors:
-                log.info("DNS %s: %d Änderungen, %d Fehler", r.domain, len(changes), len(r.errors))
+                log.info("DNS %s: %d changes, %d errors", r.domain, len(changes), len(r.errors))
             for a in changes:
                 log.info("  %s %s %s %s", a["action"], a["type"], a["name"], a["detail"][:120])
             for e in r.errors:
@@ -28,7 +28,7 @@ def run() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     st = get_settings()
     if not st.cf_api_token:
-        log.info("kein ALIASD_CF_API_TOKEN - DNS/ACME-Automatik aus, Worker schläft")
+        log.info("no ALIASD_CF_API_TOKEN - DNS/ACME automation off, worker is sleeping")
     next_dns = next_cert = 0.0
     while True:
         now = time.monotonic()
@@ -43,7 +43,7 @@ def run() -> None:
                 msg = ensure_certificate()
                 log.info(msg)
                 next_cert = now + CERT_INTERVAL
-                if "erneuert" in msg and (st.dane or st.dnssec):
+                if "renewed" in msg and (st.dane or st.dnssec):
                     run_once_dns()  # publish TLSA for the (new) certificate right away
             except Exception:
                 log.exception("certificate renewal failed, retry in 1h")

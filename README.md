@@ -136,6 +136,6 @@ authenticator), Cloudflare Access JWT, Cloudflare DNS/DNSSEC/TLSA reconciliation
 `aliasd doctor` and the SimpleLogin and Stalwart imports.
 
 The web UI speaks English and German (browser language, switchable in the navigation,
-fixed with `ALIASD_UI_LANGUAGE`); CLI output and `aliasd doctor` are in German.
+fixed with `ALIASD_UI_LANGUAGE`); CLI output and `aliasd doctor` are in English.
 UI texts are German source strings in `_()`; translations live in `src/aliasd/catalog_en.py`,
 and `tests/test_i18n.py` fails if one is missing.

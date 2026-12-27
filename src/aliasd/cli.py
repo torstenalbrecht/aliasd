@@ -41,6 +41,7 @@ def cmd_remove_domain(
     with_aliases: bool = typer.Option(False, help="Also delete all aliases on it (tombstoned, never reused)"),
 ):
     """Delete a domain. Refuses while accounts, addresses or reverse aliases use it."""
+    from .catalog_en import EN
     from .services import USAGE_LABELS, delete_domain
 
     with session_scope() as s:
@@ -51,9 +52,9 @@ def cmd_remove_domain(
         if blocking:
             s.rollback()
             for k, n in blocking.items():
-                typer.echo(f"  {n:>6}  {USAGE_LABELS[k]}", err=True)
-            typer.echo(f"{domain} wird noch benutzt – nicht gelöscht." +
-                       (" (--with-aliases löscht die Aliase mit)" if "aliases" in blocking else ""), err=True)
+                typer.echo(f"  {n:>6}  {EN[USAGE_LABELS[k]]}", err=True)
+            typer.echo(f"{domain} is still in use – not deleted." +
+                       (" (--with-aliases also deletes the aliases)" if "aliases" in blocking else ""), err=True)
             raise typer.Exit(1)
     typer.echo(f"removed {domain}")
 
@@ -95,16 +96,16 @@ def cmd_dns(apply: bool = typer.Option(False, "--apply", help="Write changes (de
     with session_scope() as s:
         results = reconcile_all(s, dry_run=not apply)
         if not results:
-            typer.echo("ALIASD_CF_API_TOKEN fehlt")
+            typer.echo("ALIASD_CF_API_TOKEN is missing")
         for r in results:
             typer.echo(f"== {r.domain}")
             for a in r.actions:
                 typer.echo(f"  {a['action']:7} {a['type']:6} {a['name']}  {a['detail'][:100]}")
             for e in r.errors:
-                typer.echo(f"  FEHLER {e}")
+                typer.echo(f"  ERROR {e}")
         if not apply:
             s.rollback()
-            typer.echo("(Plan – mit --apply anwenden)")
+            typer.echo("(plan – use --apply to write the changes)")
 
 
 @app.command("cert")
@@ -131,7 +132,7 @@ def cmd_encrypt_mail(
         emails = [norm(account)] if account else list(s.scalars(select(Account.email).order_by(Account.email)))
     if status_only:
         for email, total, plain in status(emails):
-            typer.echo(f"{email}: {total} Mails, {plain} unverschlüsselt")
+            typer.echo(f"{email}: {total} messages, {plain} unencrypted")
         return
     failed = 0
     for email in emails:
@@ -139,7 +140,7 @@ def cmd_encrypt_mail(
             typer.echo(f"{email}: {encrypt_account(email, keep_plain=keep_plain)}")
         except RuntimeError as e:
             failed += 1
-            typer.echo(f"{email}: FEHLER {e}", err=True)
+            typer.echo(f"{email}: ERROR {e}", err=True)
     raise typer.Exit(1 if failed else 0)
 
 
@@ -173,7 +174,7 @@ def cmd_add_user(
 
     pw = None
     if password:
-        pw = typer.prompt("Passwort", hide_input=True, confirmation_prompt=True)
+        pw = typer.prompt("Password", hide_input=True, confirmation_prompt=True)
         if problem := password_problem(pw):
             raise typer.BadParameter(problem)
     elif get_settings().auth_mode == "local":
@@ -183,7 +184,7 @@ def cmd_add_user(
                    password_hash=hash_password(pw) if pw else None))
     typer.echo(f"added {email}")
     if pw and not password:
-        typer.echo(f"Startpasswort: {pw}")
+        typer.echo(f"initial password: {pw}")
 
 
 @app.command("set-password")
@@ -191,7 +192,7 @@ def cmd_set_password(email: str, reset_2fa: bool = typer.Option(False, "--reset-
     """Set a new web password (ends all sessions of that user)."""
     from .localauth import hash_password, password_problem
 
-    pw = typer.prompt("Neues Passwort", hide_input=True, confirmation_prompt=True)
+    pw = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
     if problem := password_problem(pw):
         raise typer.BadParameter(problem)
     with session_scope() as s:
@@ -266,7 +267,7 @@ def cmd_import_sl(
     stats = run_import(dsn, alias_domains=alias_domain, reply_domains=reply_domain, dry_run=dry_run)
     for k, v in stats.items():
         typer.echo(f"{k:>16}: {v}")
-    typer.echo("DRY RUN – nichts geschrieben. Mit --apply übernehmen." if dry_run else "Import abgeschlossen.")
+    typer.echo("DRY RUN – nothing written. Use --apply to import." if dry_run else "Import finished.")
 
 
 @app.command("mail-config")
@@ -317,17 +318,17 @@ def cmd_import_stalwart(
     from .importer.stalwart import StalwartAPI, StalwartAPIError, import_accounts
 
     if not api_key and not admin_password:
-        admin_password = typer.prompt("Stalwart-Admin-Passwort", hide_input=True)
+        admin_password = typer.prompt("Stalwart admin password", hide_input=True)
     api = StalwartAPI(url, admin_user, admin_password or "", token=api_key)
     try:
-        typer.echo(f"Stalwart-API: {api.generation}")
+        typer.echo(f"Stalwart API: {api.generation}")
         stats = import_accounts(api, owner, dry_run=dry_run)
     except StalwartAPIError as e:
-        typer.echo(f"FEHLER: {e}", err=True)
+        typer.echo(f"ERROR: {e}", err=True)
         raise typer.Exit(1)
     for k, v in stats.items():
         typer.echo(f"{k:>18}: {v}")
-    typer.echo("DRY RUN – nichts geschrieben. Mit --apply übernehmen." if dry_run else "Import abgeschlossen.")
+    typer.echo("DRY RUN – nothing written. Use --apply to import." if dry_run else "Import finished.")
 
 
 @app.command("migrate-mail")
@@ -352,10 +353,10 @@ def cmd_migrate_mail(
                 jobs.append((parts[0], parts[2] if len(parts) > 2 and parts[2] else parts[0], parts[1]))
     elif account:
         if not source_password:
-            source_password = typer.prompt("Passwort auf dem Quellserver", hide_input=True)
+            source_password = typer.prompt("Password on the source server", hide_input=True)
         jobs.append((account, source_user or account, source_password))
     else:
-        raise typer.BadParameter("--account oder --csv angeben")
+        raise typer.BadParameter("give --account or --csv")
     failed = 0
     for acc, user, pw in jobs:
         try:
@@ -363,7 +364,7 @@ def cmd_migrate_mail(
             typer.echo(f"{acc}: {msg}")
         except RuntimeError as e:
             failed += 1
-            typer.echo(f"{acc}: FEHLER {e}", err=True)
+            typer.echo(f"{acc}: ERROR {e}", err=True)
     raise typer.Exit(1 if failed else 0)
 
 

@@ -80,7 +80,7 @@ def test_import_accounts(handler, gen):
 
 def test_unknown_api():
     api = StalwartAPI("https://x", "a", "b", transport=httpx.MockTransport(lambda r: httpx.Response(404)))
-    with pytest.raises(StalwartAPIError, match="Keine bekannte Stalwart-API"):
+    with pytest.raises(StalwartAPIError, match="No known Stalwart API"):
         api.generation
 
 

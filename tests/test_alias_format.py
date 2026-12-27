@@ -81,7 +81,7 @@ def test_mta_role_falls_back_without_postgres():
     if not get_settings().database_url.startswith("sqlite"):
         pytest.skip("role management is exercised against real PostgreSQL in the e2e run")
     # SQLite in tests: no role management, Postfix/Dovecot get the main user
-    assert "Haupt-DB-Benutzer" in mailstack.ensure_mta_db_role()
+    assert "main DB user" in mailstack.ensure_mta_db_role()
     assert mailstack._mta_db()["user"] == mailstack._db()["user"]
     assert set(mailstack.MTA_TABLES) == {"domains", "aliases", "contacts", "accounts", "account_addresses",
                                          "app_passwords"}

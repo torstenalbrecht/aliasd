@@ -79,9 +79,9 @@ def test_dns_and_services(st):
     assert status_of(r, "bl.spamcop.net").status == doctor.SKIP
     assert status_of(r, "psbl.surriel.com").status == doctor.SKIP
     assert status_of(r, "b.barracudacentral.org").status == doctor.OK
-    p = status_of(r, "Prozesse")
+    p = status_of(r, "Processes")
     assert p.status == doctor.FAIL and "postfix" in p.detail
-    assert "Connection timed out" in status_of(r, "Warteschlange").detail
+    assert "Connection timed out" in status_of(r, "Queue").detail
     assert r.failed
     text = r.render()
     assert "✗ zen.spamhaus.org" in text and "→ Delisting" in text
@@ -95,10 +95,10 @@ def test_config_pitfalls(st, monkeypatch):
     monkeypatch.setenv("ALIASD_RELAY_HOST", "host.docker.internal")
     monkeypatch.setenv("MX_BIND_IP", "198.51.100.9")
     r = doctor.Doctor(offline=True, run=fake_run("aliasd-web RUNNING pid 1\n")).check()
-    assert status_of(r, "Secret-Key").status == doctor.FAIL
-    assert status_of(r, "Login-Modus").status == doctor.FAIL
-    assert status_of(r, "DKIM-Pfad im Datenvolume").status == doctor.FAIL
-    assert status_of(r, "Interne Mail-Verdrahtung").status == doctor.WARN
+    assert status_of(r, "Secret key").status == doctor.FAIL
+    assert status_of(r, "Login mode").status == doctor.FAIL
+    assert status_of(r, "DKIM path in the data volume").status == doctor.FAIL
+    assert status_of(r, "Internal mail wiring").status == doctor.WARN
     assert status_of(r, "MX_BIND_IP = ALIASD_PUBLIC_IPV4").status == doctor.FAIL
     assert status_of(r, "Schema").status == doctor.OK
 
@@ -114,8 +114,8 @@ def test_admin_without_second_factor_and_full_keys(st):
         s.flush()
         create_api_key(s, u, "alt", scopes="full")
     r = doctor.Doctor(offline=True, run=fake_run("a RUNNING\n")).check()
-    assert "boss@example.com" in status_of(r, "Admins mit zweitem Faktor").detail
-    assert status_of(r, "API-Keys").status == doctor.WARN
+    assert "boss@example.com" in status_of(r, "Admins with a second factor").detail
+    assert status_of(r, "API keys").status == doctor.WARN
 
 
 def test_network_wrong_source_ip_and_blocked_port(st):
@@ -124,15 +124,15 @@ def test_network_wrong_source_ip_and_blocked_port(st):
 
     r = doctor.Doctor(resolver=FakeResolver({}), bl_resolver=FakeResolver({}), run=fake_run("a RUNNING\n"),
                       http_get=lambda url: "fl=1\nip=198.51.100.9\nts=1\n", tcp_connect=boom).check()
-    c = status_of(r, "Absender-IP = ALIASD_PUBLIC_IPV4")
+    c = status_of(r, "Sender IP = ALIASD_PUBLIC_IPV4")
     assert c.status == doctor.FAIL and "198.51.100.9" in c.detail
-    assert status_of(r, "Port 25 nach außen").status == doctor.FAIL
+    assert status_of(r, "Outbound port 25").status == doctor.FAIL
 
     r = doctor.Doctor(resolver=FakeResolver({}), bl_resolver=FakeResolver({}), run=fake_run("a RUNNING\n"),
                       http_get=boom, tcp_connect=lambda h, p: None).check()
-    assert status_of(r, "HTTPS nach außen").status == doctor.FAIL
-    assert status_of(r, "Port 25 nach außen").status == doctor.OK
+    assert status_of(r, "Outbound HTTPS").status == doctor.FAIL
+    assert status_of(r, "Outbound port 25").status == doctor.OK
 
     r = doctor.Doctor(resolver=FakeResolver({}), bl_resolver=FakeResolver({}), run=fake_run("a RUNNING\n"),
                       http_get=lambda url: "ip=203.0.113.5\n", tcp_connect=lambda h, p: None).check()
-    assert status_of(r, "Absender-IP = ALIASD_PUBLIC_IPV4").status == doctor.OK
+    assert status_of(r, "Sender IP = ALIASD_PUBLIC_IPV4").status == doctor.OK

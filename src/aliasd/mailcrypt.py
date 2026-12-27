@@ -56,23 +56,23 @@ def _doveadm(run, *args):
 
 def encrypt_account(email: str, keep_plain: bool = False, run=subprocess.run) -> str:
     if not get_settings().mail_crypt:
-        raise RuntimeError("ALIASD_MAIL_CRYPT=true setzen und den Container neu starten")
+        raise RuntimeError("set ALIASD_MAIL_CRYPT=true and restart the container")
     md = maildir_of(email)
     total, plain = count(md)
     if total == 0:
-        return "kein Postfach / keine Mails"
+        return "no mailbox / no messages"
     if plain == 0:
-        return f"bereits verschlüsselt ({total} Mails)"
+        return f"already encrypted ({total} messages)"
     enc, old = md.with_name("Maildir.enc"), md.with_name("Maildir.plain")
     if old.exists():
-        raise RuntimeError(f"{old} existiert noch (abgebrochener Lauf?) – prüfen und löschen")
+        raise RuntimeError(f"{old} still exists (aborted run?) – check and delete it")
     shutil.rmtree(enc, ignore_errors=True)
 
     _doveadm(run, "sync", "-1", "-u", email, f"maildir:{enc}")
     copied, still_plain = count(enc)
     if copied < total or still_plain:
         shutil.rmtree(enc, ignore_errors=True)
-        raise RuntimeError(f"Kopie unvollständig ({copied}/{total}, {still_plain} unverschlüsselt) – nichts geändert")
+        raise RuntimeError(f"copy incomplete ({copied}/{total}, {still_plain} unencrypted) – nothing changed")
 
     run(["doveadm", "kick", email], capture_output=True)
     md.rename(old)
@@ -84,12 +84,12 @@ def encrypt_account(email: str, keep_plain: bool = False, run=subprocess.run) ->
     old_total, _ = count(old)
     run(["doveadm", "quota", "recalc", "-u", email], capture_output=True)
     if now_plain or now_total < old_total:
-        return (f"PRÜFEN: {now_total} Mails, {now_plain} unverschlüsselt, alte Kopie ({old_total}) "
-                f"liegt in {old}")
+        return (f"CHECK: {now_total} messages, {now_plain} unencrypted, old copy ({old_total}) "
+                f"is in {old}")
     if keep_plain:
-        return f"{now_total} Mails verschlüsselt, unverschlüsselte Kopie in {old}"
+        return f"{now_total} messages encrypted, unencrypted copy in {old}"
     shutil.rmtree(old)
-    return f"{now_total} Mails verschlüsselt ({plain} umgeschrieben)"
+    return f"{now_total} messages encrypted ({plain} rewritten)"
 
 
 def status(emails: list[str]) -> list[tuple[str, int, int]]:

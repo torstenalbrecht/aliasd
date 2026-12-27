@@ -101,12 +101,12 @@ def test_encrypt_account_swaps_and_verifies(st, monkeypatch):
         return P()
 
     msg = mailcrypt.encrypt_account("a@example.com", run=run)
-    assert "3 Mails verschlüsselt" in msg
+    assert "3 messages encrypted" in msg
     assert mailcrypt.count(md) == (3, 0)
     assert not md.with_name("Maildir.plain").exists() and not md.with_name("Maildir.enc").exists()
     assert any(c[:3] == ["doveadm", "quota", "recalc"] for c in calls)
     assert all("maildir_copy_with_hardlinks=no" in c for c in calls if "sync" in c)
-    assert mailcrypt.encrypt_account("a@example.com", run=run).startswith("bereits verschlüsselt")
+    assert mailcrypt.encrypt_account("a@example.com", run=run).startswith("already encrypted")
 
 
 def test_incomplete_copy_changes_nothing(st, monkeypatch):
@@ -122,6 +122,6 @@ def test_incomplete_copy_changes_nothing(st, monkeypatch):
             make_maildir(Path(cmd[-1].split(":", 1)[1]), {"cur/1": b"CRYPTEDx"})  # one message lost
         return P()
 
-    with pytest.raises(RuntimeError, match="unvollständig"):
+    with pytest.raises(RuntimeError, match="incomplete"):
         mailcrypt.encrypt_account("b@example.com", run=run)
     assert mailcrypt.count(md) == (2, 2) and not md.with_name("Maildir.enc").exists()

@@ -68,7 +68,7 @@ def install_live_cert() -> bool:
 def ensure_certificate(run=subprocess.run, reload=True) -> str:
     st = get_settings()
     if not (st.cf_api_token and st.acme_email):
-        return "ACME nicht konfiguriert (ALIASD_CF_API_TOKEN + ALIASD_ACME_EMAIL)"
+        return "ACME not configured (ALIASD_CF_API_TOKEN + ALIASD_ACME_EMAIL)"
     base = Path(st.data_dir) / "letsencrypt"
     base.mkdir(parents=True, exist_ok=True)
     ini = base / "cloudflare.ini"
@@ -80,6 +80,6 @@ def ensure_certificate(run=subprocess.run, reload=True) -> str:
     changed = install_live_cert()
     if changed and reload:
         _reload()
-    msg = f"Zertifikat {'erneuert/installiert' if changed else 'aktuell'}: {', '.join(st.mail_hostname_list)}"
+    msg = f"certificate {'renewed/installed' if changed else 'up to date'}: {', '.join(st.mail_hostname_list)}"
     log.info(msg)
     return msg

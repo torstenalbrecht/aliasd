@@ -57,7 +57,7 @@ def test_adopt_database_created_before_migrations():
         c.execute(text("ALTER TABLE users DROP COLUMN totp_last"))  # an even older build
         c.execute(text("INSERT INTO users (email, is_admin, created_at) VALUES ('legacy@x.test', false, CURRENT_TIMESTAMP)"))
     msg = init_db()
-    assert "übernommen" in msg
+    assert "adopted" in msg
     assert version() == HEAD
     assert "totp_last" in columns("users") and "site" in columns("aliases")
     with get_engine().connect() as c:

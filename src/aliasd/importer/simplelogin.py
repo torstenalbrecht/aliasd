@@ -35,10 +35,10 @@ def _check_schema(engine) -> set[str]:
     tables = set(insp.get_table_names())
     for t, cols in REQUIRED.items():
         if t not in tables:
-            raise SystemExit(f"SimpleLogin-Tabelle {t!r} fehlt – richtige Datenbank?")
+            raise SystemExit(f"SimpleLogin table {t!r} is missing – is this the right database?")
         missing = cols - {c["name"] for c in insp.get_columns(t)}
         if missing:
-            raise SystemExit(f"Spalten fehlen in {t}: {sorted(missing)} – SL-Version prüfen")
+            raise SystemExit(f"Columns missing in {t}: {sorted(missing)} – check the SL version")
     present = set()
     for t, cols in OPTIONAL.items():
         if t in tables and cols <= {c["name"] for c in insp.get_columns(t)}:

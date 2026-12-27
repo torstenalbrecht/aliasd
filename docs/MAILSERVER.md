@@ -203,8 +203,8 @@ Checks configuration (secret, DKIM path, leftovers such as `RELAY_HOST`, `MX_BIN
 services and mail queue (with the most common reason), outbound network (HTTPS and port 25 reachable, source IP of the containers = `ALIASD_PUBLIC_IPV4`), encryption (mail key, plaintext mail left,
 validating resolver for DANE), certificate (issuer, lifetime, hostnames), DNS per domain (A, PTR,
 MX, SPF, DKIM against the actual key, DMARC, TLSA, DNSSEC), blocklists through the local resolver
-and Cloudflare (token, zones, DNSSEC, tunnel). Every warning and error comes with a hint (in
-German). Exit code 1 on errors, so it also works as a cron job or monitoring check.
+and Cloudflare (token, zones, DNSSEC, tunnel). Every warning and error comes with a hint.
+Exit code 1 on errors, so it also works as a cron job or monitoring check.
 
 ## Moving from Stalwart
 
