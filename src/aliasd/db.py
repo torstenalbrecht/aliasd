@@ -41,7 +41,7 @@ def get_session():
 
 
 def _alembic_config():
-    from importlib import resources
+    from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 
     from alembic.config import Config
 
@@ -65,6 +65,8 @@ def _adopt_legacy_schema(engine) -> None:
             for col in table.columns:
                 if col.name not in have:
                     ddl = col.type.compile(dialect=engine.dialect)
+                    # names and types come from our own models, never from user input
+                    # nosemgrep: avoid-sqlalchemy-text
                     conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl}'))
 
 

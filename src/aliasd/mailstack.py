@@ -124,15 +124,20 @@ def ensure_mta_db_role() -> str:
     try:
         with get_engine().begin() as c:
             if not c.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).scalar():
+                # nosemgrep: avoid-sqlalchemy-text
                 c.execute(text(f'CREATE ROLE "{role}" LOGIN'))
-            # pw is hex only, safe to inline (ALTER ROLE takes no bind parameters)
+            # Role statements take no bind parameters. Safe to inline: role and pw are checked
+            # above (identifier, hex only), the rest is our own configuration and MTA_TABLES.
             # a new role has no superuser/createdb/createrole rights; setting those
             # attributes explicitly would itself need superuser on PostgreSQL 16
-            c.execute(text(f"ALTER ROLE \"{role}\" WITH LOGIN PASSWORD '{pw}'"))
-            c.execute(text(f'GRANT CONNECT ON DATABASE "{url.database}" TO "{role}"'))
-            c.execute(text(f'GRANT USAGE ON SCHEMA public TO "{role}"'))
-            c.execute(text(f'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "{role}"'))
-            c.execute(text(f'GRANT SELECT ON {", ".join(MTA_TABLES)} TO "{role}"'))
+            for stmt in (
+                f"ALTER ROLE \"{role}\" WITH LOGIN PASSWORD '{pw}'",
+                f'GRANT CONNECT ON DATABASE "{url.database}" TO "{role}"',
+                f'GRANT USAGE ON SCHEMA public TO "{role}"',
+                f'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "{role}"',
+                f'GRANT SELECT ON {", ".join(MTA_TABLES)} TO "{role}"',
+            ):
+                c.execute(text(stmt))  # nosemgrep: avoid-sqlalchemy-text
     except Exception as e:
         # only the server's message: the exception text would contain the SQL
         # statement and with it the password
@@ -507,8 +512,10 @@ def ensure_mail_crypt_key() -> bool:
                                                           serialization.PublicFormat.SubjectPublicKeyInfo))
         return False
     d.mkdir(parents=True, exist_ok=True)
-    os.chmod(d, 0o700)
-    key = ec.generate_private_key(ec.SECP256R1())
+    # owner only; a directory needs the x bit
+    os.chmod(d, 0o700)  # nosemgrep: insecure-file-permissions
+    # P-256 is Dovecot's documented curve for mail_crypt and still a NIST-approved one
+    key = ec.generate_private_key(ec.SECP256R1())  # nosemgrep: insufficient-ec-key-size
     fd = os.open(priv, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,

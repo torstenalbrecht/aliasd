@@ -1,0 +1,6 @@
+# Reviewed findings. Use: trivy fs --ignorefile .trivyignore.yaml .
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - docker/allinone/Dockerfile
+    statement: Postfix, Dovecot and rspamd start as root and drop privileges themselves; the aliasd web UI and SMTP handler run as the user aliasd.

@@ -7,7 +7,7 @@ import string
 import uuid
 from datetime import datetime, timezone
 from email.utils import parseaddr
-from importlib import resources
+from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session

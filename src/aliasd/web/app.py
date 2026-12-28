@@ -27,7 +27,7 @@ def create_app() -> FastAPI:
     # header (no cookies), so a wildcard origin without credentials is safe.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=["*"],  # nosemgrep: wildcard-cors
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Authentication", "X-Api-Key", "Content-Type", "X-Requested-With"],
     )

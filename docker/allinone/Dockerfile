@@ -3,6 +3,10 @@
 #   + rspamd (spam, DKIM signing) + aliasd (aliases, web UI/API, DNS/ACME worker)
 # Build from the repo root:
 #   docker build -f docker/allinone/Dockerfile -t aliasd-mta .
+#
+# The container starts as root on purpose: Postfix, Dovecot and rspamd need it for
+# ports < 1024 and drop privileges themselves; the aliasd web UI and SMTP handler
+# run as the user "aliasd" (see supervisord.conf).
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -28,6 +32,8 @@ COPY docker/allinone/supervisord.conf /etc/supervisor/aliasd.conf
 COPY docker/allinone/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY docker/allinone/healthcheck.sh /usr/local/bin/healthcheck.sh
 
+# ALIASD_DKIM_PRIVATE_KEY_PATH is only a path, the key itself lives in the /data volume.
+# trivy:ignore:DS-0031
 ENV PATH=/opt/aliasd/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     ALIASD_DATA_DIR=/data \
@@ -47,5 +53,7 @@ EXPOSE 25 465 587 993 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s \
   CMD /usr/local/bin/healthcheck.sh
 
+# nosemgrep: missing-user-entrypoint
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+# nosemgrep: missing-user
 CMD ["run"]
